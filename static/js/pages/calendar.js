@@ -208,6 +208,16 @@ function openNewRequestFromCalendar() {
     // Remplacement : « Remplacé par » (liste sans le titulaire) et case « Je remplace un enseignant absent »
     fillSubstituteSelect(document.getElementById('editTeacher').value, null, null);
     setupReplacingSection(true);
+    refreshReplacedTpPicker();
+
+    // Choix d'un TP de la base (de l'enseignant ; en remplacement, un second menu propose ceux du remplacé)
+    const pickerSection = document.getElementById('draftTpPickerSection');
+    if (pickerSection) {
+        pickerSection.style.display = '';
+        const label = document.getElementById('draftTpLabel');
+        if (label) label.textContent = 'Utiliser un TP de votre base ?';
+        loadDraftTpOptions(document.getElementById('editTeacher').value, document.getElementById('editClassName').value);
+    }
 
     // Titre de la modale
     const titleEl = document.getElementById('editRequestModalLabel');

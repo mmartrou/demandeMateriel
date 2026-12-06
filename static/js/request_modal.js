@@ -82,6 +82,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // Les TP de la base sont classés par niveau : la liste doit suivre le niveau choisi.
         const teacherField = document.getElementById('editTeacher');
         if (teacherField) loadDraftTpOptions(teacherField.value, this.value);
+        refreshReplacedTpPicker();
     });
     document.getElementById('editDate').addEventListener('change', updateBulkEditAvailability);
     document.getElementById('editAllRelated').addEventListener('change', toggleAllRelatedCheckboxes);
@@ -316,6 +317,7 @@ function resetEditForm() {
 }
 
 function showRequestInReadOnlyMode(request) {
+    setupReplacingSection(false);
     populateEditForm(request);
     const pickerSection = document.getElementById('draftTpPickerSection');
     if (pickerSection) pickerSection.style.display = 'none';
@@ -390,6 +392,7 @@ function setupReplacingSection(creating) {
     checkbox.checked = false;
     section.style.display = (creating && isTeacherMode && myTeacherId) ? '' : 'none';
     updateReplacingState();
+    refreshReplacedTpPicker();
 }
 
 function updateReplacingState() {
@@ -411,11 +414,16 @@ function updateReplacingState() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('editReplacing')?.addEventListener('change', updateReplacingState);
+    document.getElementById('editReplacing')?.addEventListener('change', () => { updateReplacingState(); refreshReplacedTpPicker(); });
+    document.getElementById('editReplacedTeacher')?.addEventListener('change', refreshReplacedTpPicker);
     // Changer de titulaire change la liste des remplaçants possibles (le titulaire ne peut pas se remplacer lui-même)
     document.getElementById('editTeacher')?.addEventListener('change', function() {
         const current = document.getElementById('editSubstitute')?.value || null;
         fillSubstituteSelect(this.value, current, null);
+        // les TPs proposés sont ceux du titulaire choisi
+        if (document.getElementById('draftTpPickerSection')?.style.display !== 'none') {
+            loadDraftTpOptions(this.value, document.getElementById('editClassName').value);
+        }
     });
 });
 
@@ -444,7 +452,6 @@ function populateEditForm(request) {
         teacherSelect.appendChild(opt);
     }
     set('editTeacher', request.teacher_id);
-    setupReplacingSection(false);
     fillSubstituteSelect(request.teacher_id, request.substitute_teacher_id, request.substitute_name);
     set('editRequestName', request.request_name || '');
     set('editDate', formatDateToYMD(request.request_date));
@@ -531,11 +538,15 @@ function handleEditImageUpload() {
 }
 
 // --- Cours réguliers (brouillon) : remplacer par un TP de la base de l'enseignant ---
-function loadDraftTpOptions(teacherId, level) {
-    const select = document.getElementById('draftTpSelect');
+function loadDraftTpOptions(teacherId, level, suffix = '') {
+    const select = document.getElementById('draftTpSelect' + suffix);
     if (!select) return;
-    const extra = document.getElementById('draftTpExtra');
+    const extra = document.getElementById('draftTpExtra' + suffix);
     if (extra) extra.innerHTML = '';   // la liste change avec l'enseignant / le niveau
+    if (!teacherId || !level) {
+        select.innerHTML = '<option value="">Choisissez d\'abord un niveau</option>';
+        return;
+    }
     select.innerHTML = '<option value="">Chargement...</option>';
     const params = `teacher_id=${teacherId}&level=${encodeURIComponent(level || '')}`;
     Promise.all([
@@ -556,16 +567,32 @@ function loadDraftTpOptions(teacherId, level) {
         });
 }
 
+// Remplacement (création) : second menu avec les TPs (et dossiers) de l'enseignant remplacé.
+// Visible seulement quand « Je remplace un enseignant absent » est coché et qu'un enseignant est choisi.
+function refreshReplacedTpPicker() {
+    const block = document.getElementById('draftTpReplacedBlock');
+    if (!block) return;
+    const replacing = !!document.getElementById('editReplacing')?.checked;
+    const replacedSel = document.getElementById('editReplacedTeacher');
+    const replacedId = replacing && replacedSel ? replacedSel.value : '';
+    if (!replacedId) { block.style.display = 'none'; return; }
+    block.style.display = '';
+    document.getElementById('draftTpReplacedName').textContent = replacedSel.selectedOptions[0]?.text || '';
+    loadDraftTpOptions(replacedId, document.getElementById('editClassName').value, 'Replaced');
+}
+
 // « + Ajouter un autre TP dans ce cours » : plusieurs TPs faits dans le même cours (même salle) sont
 // regroupés en une seule demande, sans créer de nouveau TP (voir combineTpTemplates dans main.js).
-function addDraftTpPicker() {
-    const first = document.getElementById('draftTpSelect');
-    const extra = document.getElementById('draftTpExtra');
+function addDraftTpPicker(suffix = '') {
+    const first = document.getElementById('draftTpSelect' + suffix);
+    const extra = document.getElementById('draftTpExtra' + suffix);
     if (first && extra) addTpPickerRow(extra, first, () => {}).focus();
 }
 
 function applyTpTemplateToDraft() {
-    const ids = [document.getElementById('draftTpSelect'), ...document.querySelectorAll('#draftTpExtra select')]
+    const replacedVisible = document.getElementById('draftTpReplacedBlock')?.style.display !== 'none';
+    const ids = [document.getElementById('draftTpSelect'), ...document.querySelectorAll('#draftTpExtra select'),
+                 ...(replacedVisible ? [document.getElementById('draftTpSelectReplaced'), ...document.querySelectorAll('#draftTpExtraReplaced select')] : [])]
         .map(sel => sel && sel.value)
         .filter(Boolean);
     if (!ids.length) {
@@ -590,6 +617,9 @@ function applyTpTemplateToDraft() {
                 custom_duration: getCustomDurationValue('editCustomDuration'),
                 is_lab_test: !!document.getElementById('editLabTest')?.checked,
                 labo_observations: document.getElementById('editLaboObservations')?.value || '',
+                // le remplaçant choisi dans la fenêtre fait partie du créneau, pas du TP : il est conservé
+                substitute_teacher_id: getSubstituteValue(),
+                substitute_name: document.getElementById('editSubstitute')?.selectedOptions[0]?.text || '',
                 prepared: prepBtnActuel ? prepBtnActuel.classList.contains('btn-outline-secondary') : false,
                 request_name: tp.request_name || '',
                 material_description: tp.material_description || '',
@@ -666,6 +696,7 @@ function editRequest(requestOrId) {
             if (modalEl.getAttribute('data-readonly') === 'true') resetEditForm();
             modalEl.removeAttribute('data-readonly');
 
+            setupReplacingSection(false);
             populateEditForm(request);
 
             // Le sélecteur reste disponible même si un TP est déjà affecté :
@@ -673,6 +704,8 @@ function editRequest(requestOrId) {
             const pickerSection = document.getElementById('draftTpPickerSection');
             if (pickerSection) {
                 pickerSection.style.display = '';
+                const pickerLabel = document.getElementById('draftTpLabel');
+                if (pickerLabel) pickerLabel.textContent = 'Remplacer ce TP par un TP de votre base ?';
                 loadDraftTpOptions(request.teacher_id, request.class_name);
             }
 
