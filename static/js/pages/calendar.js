@@ -205,6 +205,10 @@ function openNewRequestFromCalendar() {
 
     if (teacherId) document.getElementById('editTeacher').value = teacherId;
 
+    // Remplacement : « Remplacé par » (liste sans le titulaire) et case « Je remplace un enseignant absent »
+    fillSubstituteSelect(document.getElementById('editTeacher').value, null, null);
+    setupReplacingSection(true);
+
     // Titre de la modale
     const titleEl = document.getElementById('editRequestModalLabel');
     if (titleEl) titleEl.textContent = 'Nouvelle demande';

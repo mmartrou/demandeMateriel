@@ -48,7 +48,7 @@
                             <select class="form-select" id="replacement_teacher_id" name="replacement_teacher_id">
                                 <option value="">Sélectionner l'enseignant absent</option>
                             </select>
-                            <small class="text-muted">La demande sera enregistrée au nom de l'enseignant absent pour le planning final.</small>
+                            <small class="text-muted">La demande sera enregistrée au nom de l'enseignant absent ; {% if effective_user_mode in ('admin', 'labo') %}l'enseignant choisi plus haut est celui qui le remplace.{% else %}vous en serez le remplaçant (le cours apparaît dans vos deux calendriers).{% endif %} Un second menu propose les TPs de l'enseignant remplacé ; le TP utilisé n'est enregistré dans aucune base.</small>
                         </div>
                     </div>
                     <div class="mb-3">
@@ -176,6 +176,19 @@
                                 <label class="form-check-label small" for="save_combined_template">Enregistrer aussi cette combinaison dans Mes TPs</label>
                             </div>
                             <small class="text-muted d-block">Sélectionnez pour pré-remplir le formulaire</small>
+                        </div>
+
+                        <!-- Remplacement : TPs de l'enseignant remplacé (second menu, mêmes dossiers) -->
+                        <div class="col-md-4 mb-3" id="tp-template-section-replaced" style="display:none;">
+                            <label for="tp_template_select_replaced" class="form-label">
+                                🔁 TPs de <span id="tp_replaced_label_name"></span> (remplacé)
+                            </label>
+                            <select class="form-select" id="tp_template_select_replaced">
+                                <option value="">— Nouveau TP —</option>
+                            </select>
+                            <div id="tp_template_extra_replaced"></div>
+                            <button type="button" class="btn btn-link btn-sm px-0" id="tp_template_add_replaced">+ Ajouter un autre TP de cet enseignant</button>
+                            <small class="text-muted d-block">Il n'est enregistré dans aucune base.</small>
                         </div>
 
                         <div class="col-md-4 mb-3">

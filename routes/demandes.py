@@ -368,6 +368,10 @@ def api_add_request():
             except (TypeError, ValueError):
                 return jsonify({'error': 'Enseignant remplacé invalide'}), 400
 
+        # En remplacement, le TP utilisé (de la base du remplaçant ou de celle de l'enseignant remplacé) n'est
+        # ajouté à aucune base : il n'appartient à personne tant que l'un des deux ne l'enregistre pas.
+        save_tp_template = not replacement_mode
+
         if user and _is_teacher_scoped_user(user) and user.get('teacher_id'):
 
             own_teacher_id = int(user.get('teacher_id'))
@@ -401,6 +405,25 @@ def api_add_request():
                 # Le cours est celui de l'enseignant absent (titulaire), mais c'est la personne qui
                 # saisit qui le fera : elle en devient le remplaçant.
                 data['substitute_teacher_id'] = own_teacher_id
+        elif replacement_mode:
+            # Labo / admin : l'enseignant choisi dans le formulaire est celui qui fait cours (le remplaçant),
+            # « enseignant remplacé » est le titulaire de la demande.
+            if replacement_teacher_id is None:
+                return jsonify({'error': 'Veuillez choisir l\'enseignant absent en mode remplacement'}), 400
+            try:
+                present_teacher_id = int(data.get('teacher_id'))
+            except (TypeError, ValueError):
+                return jsonify({'error': 'Veuillez choisir l\'enseignant qui remplace'}), 400
+            if replacement_teacher_id == present_teacher_id:
+                return jsonify({'error': 'En mode remplacement, vous devez choisir un autre enseignant'}), 400
+            teacher_by_id = {int(t['id']): t.get('name', f"ID {t['id']}") for t in get_all_teachers()}
+            if replacement_teacher_id not in teacher_by_id or present_teacher_id not in teacher_by_id:
+                return jsonify({'error': 'Enseignant introuvable'}), 400
+            data['teacher_id'] = replacement_teacher_id
+            data['substitute_teacher_id'] = present_teacher_id
+            replacement_note = f"Remplacement: {teacher_by_id[present_teacher_id]} remplace {teacher_by_id[replacement_teacher_id]}"
+            existing_notes = (data.get('notes') or '').strip()
+            data['notes'] = f"{replacement_note} | {existing_notes}" if existing_notes else replacement_note
         
         # Validation des champs principaux
         required_fields = ['teacher_id', 'class_name', 'material_description']
@@ -470,7 +493,8 @@ def api_add_request():
                 request_ids.append(request_id)
 
                 # Sauvegarder comme template TP dans la base de l'enseignant
-                _enregistrer_template_tp(data, data.get('group_count', data.get('quantity', 1)))
+                if save_tp_template:
+                    _enregistrer_template_tp(data, data.get('group_count', data.get('quantity', 1)))
 
         if not request_ids:
             return jsonify({'error': "Aucun horaire fourni pour cette demande."}), 400
@@ -656,6 +680,12 @@ def api_update_request(request_id):
             # et ses TPs restent ceux de l'enseignant d'origine.
             data['teacher_id'] = current_request['teacher_id'] if is_substitute_only else own_teacher_id
 
+        # Sur un cours remplacé, seul le titulaire met à jour sa base de TP : les modifications faites par le
+        # remplaçant, le labo ou l'admin ne doivent pas s'y retrouver.
+        titular_is_editing = bool(current_user and current_user.get('teacher_id')
+                                  and int(current_user['teacher_id']) == int(current_request['teacher_id']))
+        save_tp_template = not (current_request.get('substitute_teacher_id') and not titular_is_editing)
+
         # Changer uniquement de remplaçant ne modifie pas le matériel demandé : la demande reste préparée
         # et le délai de dépôt ne s'applique pas (une absence est souvent connue au dernier moment).
         if data.get('substitute_only') and 'substitute_teacher_id' in data:
@@ -746,7 +776,8 @@ def api_update_request(request_id):
         if success:
             if change_substitute:
                 set_request_substitute([request_id], new_substitute_id)
-            _enregistrer_template_tp(data, data.get('group_count', 1))
+            if save_tp_template:
+                _enregistrer_template_tp(data, data.get('group_count', 1))
 
             # Les observations labo et la salle (chimie/physique/mixte) sont communes à
             # tous les TPs identiques (même enseignant + même nom), sauf les cours

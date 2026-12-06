@@ -95,18 +95,12 @@ document.addEventListener('DOMContentLoaded', function() {
     setCustomDurationInputs('custom_duration', dureeParNiveau(document.getElementById('class_name').value));
     document.getElementById('quantity').value = groupesParNiveau(document.getElementById('class_name').value);
 
-    async function loadTpTemplates() {
-        const teacherId = teacherSelect.value;
-        const level = document.getElementById('class_name').value;
-        const section = document.getElementById('tp-template-section');
-        const select = document.getElementById('tp_template_select');
-        clearExtraTpPickers();   // la liste change avec l'enseignant / le niveau
-
+    // Remplit un menu de TPs (avec les dossiers de l'enseignant) ; renvoie false s'il n'y a rien à proposer.
+    async function fillTpSelect(select, section, teacherId, level) {
         if (!teacherId || !level) {
             section.style.display = 'none';
-            return;
+            return false;
         }
-
         try {
             const params = `teacher_id=${teacherId}&level=${encodeURIComponent(level)}`;
             const [templates, chapters] = await Promise.all([
@@ -117,7 +111,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (!templates.length) {
                 section.style.display = 'none';
-                return;
+                return false;
             }
 
             select.innerHTML = '<option value="">— Nouveau TP —</option>';
@@ -129,8 +123,30 @@ document.addEventListener('DOMContentLoaded', function() {
                 return opt;
             });
             section.style.display = 'block';
+            return true;
         } catch(e) {
             section.style.display = 'none';
+            return false;
+        }
+    }
+
+    async function loadTpTemplates() {
+        const teacherId = teacherSelect.value;
+        const level = document.getElementById('class_name').value;
+        clearExtraTpPickers();   // la liste change avec l'enseignant / le niveau
+
+        // Mes TPs : le menu habituel
+        await fillTpSelect(firstTpSelect, document.getElementById('tp-template-section'), teacherId, level);
+
+        // Remplacement : un second menu, avec les TPs (et dossiers) de l'enseignant remplacé
+        const replacedId = (replacementCheckbox && replacementCheckbox.checked) ? replacementTeacherSelect.value : '';
+        const replacedSection = document.getElementById('tp-template-section-replaced');
+        const replacedName = (replacementTeacherSelect.selectedOptions[0] && replacementTeacherSelect.selectedOptions[0].text) || '';
+        document.getElementById('tp_replaced_label_name').textContent = replacedName;
+        if (replacedId) {
+            await fillTpSelect(replacedTpSelect, replacedSection, replacedId, level);
+        } else {
+            replacedSection.style.display = 'none';
         }
     }
 
@@ -139,9 +155,13 @@ document.addEventListener('DOMContentLoaded', function() {
     // sans créer de nouveau TP dans Mes TPs, sauf si la case « Enregistrer aussi cette combinaison » est cochée.
     const tpExtra = document.getElementById('tp_template_extra');
     const firstTpSelect = document.getElementById('tp_template_select');
+    // Second menu (remplacement) : les TPs de l'enseignant remplacé, même fonctionnement que le premier
+    const replacedTpExtra = document.getElementById('tp_template_extra_replaced');
+    const replacedTpSelect = document.getElementById('tp_template_select_replaced');
 
     function clearExtraTpPickers() {
         tpExtra.innerHTML = '';
+        replacedTpExtra.innerHTML = '';
         document.getElementById('save_combined_template_wrap').style.display = 'none';
         document.getElementById('save_combined_template').checked = false;
     }
@@ -149,17 +169,28 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('tp_template_add').addEventListener('click', () => {
         addTpPickerRow(tpExtra, firstTpSelect, applySelectedTps).focus();
     });
-    document.getElementById('materialRequestForm').addEventListener('reset', clearExtraTpPickers);
+    document.getElementById('tp_template_add_replaced').addEventListener('click', () => {
+        addTpPickerRow(replacedTpExtra, replacedTpSelect, applySelectedTps).focus();
+    });
+    document.getElementById('materialRequestForm').addEventListener('reset', () => {
+        clearExtraTpPickers();
+        document.getElementById('tp-template-section-replaced').style.display = 'none';
+    });
 
     firstTpSelect.addEventListener('change', applySelectedTps);
+    replacedTpSelect.addEventListener('change', applySelectedTps);
 
     function applySelectedTps() {
-        const selects = [firstTpSelect, ...tpExtra.querySelectorAll('select')];
+        const replacedVisible = document.getElementById('tp-template-section-replaced').style.display !== 'none';
+        const selects = [firstTpSelect, ...tpExtra.querySelectorAll('select'),
+                         ...(replacedVisible ? [replacedTpSelect, ...replacedTpExtra.querySelectorAll('select')] : [])];
         const tps = selects
             .map(sel => sel.options[sel.selectedIndex])
             .filter(opt => opt && opt.dataset.template)
             .map(opt => JSON.parse(opt.dataset.template));
-        document.getElementById('save_combined_template_wrap').style.display = tps.length > 1 ? '' : 'none';
+        // En remplacement rien n'est enregistré : pas de proposition d'enregistrer la combinaison
+        const enRemplacement = !!(replacementCheckbox && replacementCheckbox.checked);
+        document.getElementById('save_combined_template_wrap').style.display = (tps.length > 1 && !enRemplacement) ? '' : 'none';
         if (!tps.length) return;
         const t = combineTpTemplates(tps);
 
@@ -221,7 +252,9 @@ document.addEventListener('DOMContentLoaded', function() {
             replacementTeacherSelect.removeAttribute('required');
             replacementTeacherSelect.value = '';
         }
+        loadTpTemplates();   // la liste des TPs proposés change : les miens, ou les miens + ceux de l'enseignant remplacé
     });
+    replacementTeacherSelect.addEventListener('change', loadTpTemplates);
 
     // Gestion des cases "Absent", "Pas besoin de matériel" et "Examen"
     const absentCheckbox = document.getElementById('absent');

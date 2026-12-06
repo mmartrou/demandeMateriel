@@ -370,6 +370,55 @@ function fillSubstituteSelect(titularId, selectedId, selectedName) {
     return getSubstituteCandidates().then(render);
 }
 
+// --- « Je remplace un enseignant absent » (création d'une demande par un enseignant) ---
+let replacementTeachersPromise = null;
+function getReplacementTeachers() {
+    if (!replacementTeachersPromise) {
+        replacementTeachersPromise = fetch('/api/replacement-teachers')
+            .then(r => r.ok ? r.json() : [])
+            .catch(() => []);
+    }
+    return replacementTeachersPromise;
+}
+
+// Affiche (ou masque) la case « Je remplace… » : seulement en création, pour un enseignant connecté.
+// Admin et labo choisissent directement l'enseignant et son remplaçant avec les deux listes.
+function setupReplacingSection(creating) {
+    const section = document.getElementById('editReplacingSection');
+    const checkbox = document.getElementById('editReplacing');
+    if (!section || !checkbox) return;
+    checkbox.checked = false;
+    section.style.display = (creating && isTeacherMode && myTeacherId) ? '' : 'none';
+    updateReplacingState();
+}
+
+function updateReplacingState() {
+    const checked = !!document.getElementById('editReplacing')?.checked;
+    const container = document.getElementById('editReplacedContainer');
+    const replaced = document.getElementById('editReplacedTeacher');
+    const substituteRow = document.getElementById('editSubstituteSection');
+    if (container) container.style.display = checked ? '' : 'none';
+    if (substituteRow) substituteRow.style.display = checked ? 'none' : '';   // on ne peut pas être à la fois remplaçant et remplacé
+    if (replaced) {
+        if (checked) replaced.setAttribute('required', 'required'); else { replaced.removeAttribute('required'); replaced.value = ''; }
+    }
+    if (checked && replaced && replaced.options.length <= 1) {
+        getReplacementTeachers().then(list => {
+            replaced.innerHTML = '<option value="">Sélectionner l\'enseignant absent</option>' +
+                list.map(t => `<option value="${escapeHtml(String(t.id))}">${escapeHtml(t.name)}</option>`).join('');
+        });
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('editReplacing')?.addEventListener('change', updateReplacingState);
+    // Changer de titulaire change la liste des remplaçants possibles (le titulaire ne peut pas se remplacer lui-même)
+    document.getElementById('editTeacher')?.addEventListener('change', function() {
+        const current = document.getElementById('editSubstitute')?.value || null;
+        fillSubstituteSelect(this.value, current, null);
+    });
+});
+
 function getSubstituteValue() {
     const v = document.getElementById('editSubstitute')?.value;
     return v ? parseInt(v, 10) : null;
@@ -395,6 +444,7 @@ function populateEditForm(request) {
         teacherSelect.appendChild(opt);
     }
     set('editTeacher', request.teacher_id);
+    setupReplacingSection(false);
     fillSubstituteSelect(request.teacher_id, request.substitute_teacher_id, request.substitute_name);
     set('editRequestName', request.request_name || '');
     set('editDate', formatDateToYMD(request.request_date));
@@ -836,6 +886,18 @@ function saveRequestChanges(options = {}) {
     currentData.material_description = formData.material_description;
 
     const isCreating = !requestId;
+    // Création en tant que remplaçant : la demande est au nom de l'enseignant absent, le serveur en fait
+    // de la personne connectée le remplaçant.
+    if (isCreating && document.getElementById('editReplacing')?.checked) {
+        const replacedId = document.getElementById('editReplacedTeacher')?.value;
+        if (!replacedId) {
+            showErrorToast("Veuillez choisir l'enseignant que vous remplacez.");
+            return null;
+        }
+        formData.replacement_mode = true;
+        formData.replacement_teacher_id = parseInt(replacedId, 10);
+        delete formData.substitute_teacher_id;
+    }
     const changes = calculateRequestChanges(requestId, currentData);
     if (!isCreating && Object.keys(changes).length === 0) {
         if (silent) return Promise.resolve();
