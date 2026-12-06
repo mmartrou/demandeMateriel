@@ -1,0 +1,271 @@
+<!-- Edit Request Modal -->
+<div class="modal fade" id="editRequestModal" tabindex="-1" aria-labelledby="editRequestModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editRequestModalLabel">✏️ Modifier la demande</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editRequestForm">
+                    <input type="hidden" id="editRequestId">
+
+                    <div class="mb-3" id="draftTpPickerSection" style="display:none;">
+                        <div class="card border-info">
+                            <div class="card-body py-2">
+                                <label for="draftTpSelect" class="form-label fw-bold mb-1">
+                                    📚 Remplacer ce TP par un TP de votre base ?
+                                </label>
+                                <div class="d-flex gap-2">
+                                    <select id="draftTpSelect" class="form-select"></select>
+                                    <button type="button" class="btn btn-outline-info text-nowrap" onclick="applyTpTemplateToDraft(document.getElementById('draftTpSelect').value)">Appliquer</button>
+                                </div>
+                                <small class="text-muted">Ou modifiez directement les champs ci-dessous si aucun TP ne correspond.</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-3">
+                            <label for="editTeacher" class="form-label">👨‍🏫 Enseignant *</label>
+                            <select class="form-select" id="editTeacher" required>
+                                {% for teacher in teachers %}
+                                <option value="{{ teacher.id }}">{{ teacher.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="editRequestName" class="form-label">🏷️ Nom de la demande *</label>
+                            <input type="text" class="form-control" id="editRequestName" placeholder="Ex: TP Distillation, Contrôle Atomes..." required>
+                            <div class="form-text">Obligatoire - Pour identifier et regrouper les demandes similaires</div>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="editDate" class="form-label">📅 Date *</label>
+                            <input type="date" class="form-control" id="editDate" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="editHoraire" class="form-label">⏰ Horaire</label>
+                            <select class="form-select" id="editHoraire">
+                                <option value="">Sélectionner un horaire</option>
+                                <optgroup label="🌅 Matin">
+                                    {% for slot in site.slots_morning %}
+                                    <option value="{{ slot }}">{{ slot }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                                <optgroup label="🌇 Après-midi">
+                                    {% for slot in site.slots_afternoon %}
+                                    <option value="{{ slot }}">{{ slot }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-3">
+                            <label for="editClassName" class="form-label">🎓 Niveau/Classe *</label>
+                            <select class="form-select" id="editClassName" required>
+                                <option value="">Sélectionner un niveau</option>
+                                {% for level in levels %}
+                                <option value="{{ level.name }}">{{ level.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <div id="editCustomDuration_inputs" class="d-flex align-items-center gap-1 mt-1">
+                                <span>⏱️ Durée :</span>
+                                <input type="number" min="0" class="form-control form-control-sm" id="editCustomDuration_h" style="width:65px">
+                                <span>h</span>
+                                <input type="number" min="0" max="59" class="form-control form-control-sm" id="editCustomDuration_m" style="width:65px">
+                                <span>min</span>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="editAbsent" name="editAbsent">
+                                <label class="form-check-label fw-bold" for="editAbsent">
+                                    ❌ Absent
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="editNoMaterial" name="editNoMaterial">
+                                <label class="form-check-label fw-bold" for="editNoMaterial">
+                                    📚 Pas besoin de matériel
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="editExamMode" name="editExamMode">
+                                <label class="form-check-label fw-bold" for="editExamMode">
+                                    📝 Examen
+                                </label>
+                            </div>
+                        </div>
+                        <small class="text-muted">Si absent, pas besoin de matériel, ou examen, seule la sélection du niveau sera nécessaire.</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="editLabTest" name="editLabTest">
+                            <label class="form-check-label fw-bold" for="editLabTest">
+                                🧪 Test au labo (pas de classe – à préparer au labo, aucune salle ne sera attribuée)
+                            </label>
+                        </div>
+                        <small class="text-muted">À cocher pour tester un TP au labo de physique/chimie avant de le donner en classe. Le matériel demandé ci-dessous reste à préciser normalement.</small>
+                    </div>
+
+                    <div class="row mb-3" id="editQuantitySection">
+                        <div class="col-md-4">
+                            <label for="editQuantity" class="form-label">🔢 Nombre de groupes</label>
+                            <input type="number" class="form-control" id="editQuantity" min="0" value="1">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="editComputersNeeded" class="form-label">💻 Nombre d'ordinateurs</label>
+                            <input type="number" class="form-control" id="editComputersNeeded" min="0" value="0">
+                        </div>
+                    </div>
+
+                    <div class="mb-3" id="editMaterialCheckboxSection">
+                        <label class="form-label">
+                            🔧 Matériel peu mobile à avoir dans la salle
+                        </label>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editEviers" name="editMaterials" value="Éviers">
+                                    <label class="form-check-label" for="editEviers">Éviers</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editHotte" name="editMaterials" value="Hotte">
+                                    <label class="form-check-label" for="editHotte">Hotte</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editBancsOptiques" name="editMaterials" value="Bancs optiques">
+                                    <label class="form-check-label" for="editBancsOptiques">Bancs optiques</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editObscuriteTotale" name="editMaterials" value="Obscurité totale">
+                                    <label class="form-check-label" for="editObscuriteTotale">Obscurité totale</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editBecsElectriques" name="editMaterials" value="Becs électriques">
+                                    <label class="form-check-label" for="editBecsElectriques">Becs électriques</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editSupportFiltration" name="editMaterials" value="Support de filtration">
+                                    <label class="form-check-label" for="editSupportFiltration">Support de filtration</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editImprimante" name="editMaterials" value="Imprimante">
+                                    <label class="form-check-label" for="editImprimante">Imprimante</label>
+                                </div>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" id="editAucunMaterielSalle" name="editMaterials" value="Pas de matériel spécifique à la salle">
+                                    <label class="form-check-label" for="editAucunMaterielSalle">Pas de matériel spécifique à la salle</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3" id="editMaterialSection">
+                        <label for="editMaterialDescription" class="form-label">
+                            📝 Matériel requis par groupe
+                        </label>
+                        <textarea class="form-control" id="editMaterialDescription"
+                                  style="overflow:hidden; resize:vertical; min-height:60px;"
+                                  oninput="autoResize(this)"
+                                  placeholder="Ex: 2 Tubes à essai, 1 verre de montre, 1 bécher 100mL, pipettes graduées..."></textarea>
+                    </div>
+
+                    <div class="mb-3" id="editMaterialProfSection">
+                        <label for="editMaterialProf" class="form-label">👨‍🏫 Matériel prof</label>
+                        <textarea class="form-control" id="editMaterialProf"
+                                  style="overflow:hidden; resize:vertical; min-height:40px;"
+                                  oninput="autoResize(this)"
+                                  placeholder="Matériel nécessaire pour le professeur"></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="editNotes" class="form-label">📝 Notes supplémentaires</label>
+                        <textarea class="form-control" id="editNotes"
+                                  style="overflow:hidden; resize:vertical; min-height:40px;"
+                                  oninput="autoResize(this)"></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="card bg-light">
+                            <div class="card-body">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="editAllRelated">
+                                    <label class="form-check-label fw-bold" for="editAllRelated">
+                                        🔗 Appliquer aussi aux demandes liées (même enseignant + même nom)
+                                    </label>
+                                </div>
+                                <small class="text-muted d-block mb-2" id="relatedRequestsInfo">
+                                    Les modifications s'appliqueront à toutes les demandes du même nom pour cet enseignant.
+                                </small>
+                                <div id="relatedRequestsList" style="max-height: 160px; overflow-y: auto;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="editImageSection" class="mb-3"></div>
+
+                    {% if effective_user_mode in ('admin', 'labo') %}
+                    <hr class="my-3">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-secondary">🔒 Informations labo (non visibles par les enseignants)</label>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label for="editRoomType" class="form-label">Salle</label>
+                                <select class="form-select" id="editRoomType">
+                                    <option value="Mixte">Mixte</option>
+                                    <option value="Physique">Physique</option>
+                                    <option value="Chimie">Chimie</option>
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <label for="editLaboObservations" class="form-label">Observations labo</label>
+                                <textarea class="form-control" id="editLaboObservations"
+                                          style="overflow:hidden; resize:vertical; min-height:40px;"
+                                          oninput="autoResize(this)"
+                                          placeholder="Notes internes..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="deleteRequestBtn" class="btn btn-danger me-auto" onclick="deleteRequest()" title="Supprimer définitivement cette demande">
+                    🗑️ Supprimer
+                </button>
+                {% if current_user and current_user.role in ('admin', 'labo') %}
+                <button type="button" class="btn btn-success" id="modalPreparedBtn" onclick="togglePreparedFromModal()">
+                    ✅ Marquer préparée
+                </button>
+                {% endif %}
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="saveRequestChanges()">💾 Sauvegarder</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal image agrandie -->
+<div class="modal fade" id="imageModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="imageModalTitle">Image</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="imageModalImg" src="" alt="Image" class="img-fluid">
+            </div>
+        </div>
+    </div>
+</div>

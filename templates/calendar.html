@@ -1,0 +1,464 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<style>
+.calendar-header {
+    padding: 1rem;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.teacher-name {
+    font-weight: bold;
+    color: #6c757d;
+    margin-bottom: 0.5rem;
+    padding-left: 0.5rem;
+    border-left: 3px solid #007bff;
+}
+
+/* ---- Grille type Pronote ---- */
+:root {
+    --pt-hour-px: 60px;   /* hauteur d'une heure dans la grille */
+    --pt-time-col: 56px;  /* largeur de la colonne des heures */
+}
+
+.pronote-wrap {
+    overflow-x: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.pronote-timetable {
+    min-width: 760px;
+}
+
+.pronote-head,
+.pronote-body,
+.pronote-noh-row {
+    display: grid;
+    grid-template-columns: var(--pt-time-col) repeat(5, 1fr);
+}
+
+.pronote-head {
+    border-bottom: 2px solid #dee2e6;
+    background: #f8f9fa;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.pronote-head-cell {
+    padding: 0.5rem 0.25rem;
+    text-align: center;
+    font-weight: 600;
+    color: #495057;
+    border-left: 1px solid #dee2e6;
+}
+
+.pronote-head-cell:first-child {
+    border-left: none;
+}
+
+.pronote-head-cell.today {
+    background: #e7f1ff;
+    color: #0d6efd;
+}
+
+.pronote-head-daynum {
+    display: block;
+    font-weight: 400;
+    font-size: 0.8rem;
+    color: #6c757d;
+}
+
+.pronote-body {
+    position: relative;
+}
+
+.pronote-time-col {
+    position: relative;
+    border-right: 1px solid #dee2e6;
+}
+
+.pronote-time-label {
+    position: absolute;
+    right: 6px;
+    transform: translateY(-50%);
+    font-size: 0.72rem;
+    color: #adb5bd;
+    white-space: nowrap;
+}
+
+.pronote-day-col {
+    position: relative;
+    border-left: 1px solid #eef0f2;
+    background-image: linear-gradient(#eef0f2 1px, transparent 1px);
+    background-size: 100% var(--pt-hour-px);
+    background-position: 0 0;
+}
+
+.pronote-day-col.today {
+    background-color: #f5f9ff;
+}
+
+/* Jours passés : gris très léger */
+.pronote-day-col.past,
+.pronote-noh-cell.past {
+    background-color: #f4f5f6;
+}
+.pronote-head-cell.past {
+    background-color: #eceef0;
+    color: #868e96;
+}
+
+/* Jours à venir dont le délai de dépôt est dépassé : beige/orangé discret */
+.pronote-day-col.closed,
+.pronote-noh-cell.closed {
+    background-color: #fff6e9;
+}
+.pronote-head-cell.closed {
+    background-color: #fdebd0;
+    color: #8a5a14;
+}
+
+.pronote-now-line {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    height: 2px;
+    background: #dc3545;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.pronote-now-line::before {
+    content: '';
+    position: absolute;
+    left: -3px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #dc3545;
+}
+
+.pronote-event {
+    position: absolute;
+    border-radius: 0.35rem;
+    padding: 0.2rem 0.35rem;
+    color: #fff !important;
+    overflow: hidden;
+    font-size: 0.72rem;
+    line-height: 1.15;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+    border-left: 3px solid rgba(0, 0, 0, 0.25);
+    transition: box-shadow 0.15s, filter 0.15s;
+}
+
+.pronote-event:hover,
+.pronote-event:focus {
+    filter: brightness(1.06);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    z-index: 5;
+    outline: none;
+}
+
+.pronote-event .ev-time {
+    font-weight: 700;
+    display: block;
+}
+
+.pronote-event .ev-teacher {
+    opacity: 0.9;
+    font-weight: 600;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pronote-event .ev-class {
+    font-weight: 600;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pronote-event .ev-room {
+    font-size: 0.9em;
+    opacity: 0.95;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pronote-event .ev-name {
+    font-style: italic;
+    opacity: 0.95;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pronote-noh-row {
+    border-top: 1px solid #dee2e6;
+    background: #fbfbfb;
+}
+
+.pronote-noh-label {
+    font-size: 0.68rem;
+    color: #6c757d;
+    padding: 0.4rem 0.25rem;
+    text-align: right;
+}
+
+.pronote-noh-cell {
+    padding: 0.3rem;
+    border-left: 1px solid #eef0f2;
+    min-height: 2.2rem;
+}
+
+.pronote-noh-chip {
+    display: inline-block;
+    color: #fff !important;
+    font-size: 0.68rem;
+    border-radius: 0.3rem;
+    padding: 0.15rem 0.4rem;
+    margin: 0.1rem;
+    cursor: pointer;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pronote-empty-week {
+    padding: 1rem;
+    text-align: center;
+    color: #6c757d;
+}
+
+/* ---- Jours non ouvrés (fériés, vacances...) : hachurés ---- */
+.pronote-day-col.holiday {
+    background-color: #f1f3f5;
+    background-image:
+        repeating-linear-gradient(-45deg, rgba(108, 117, 125, 0.18) 0, rgba(108, 117, 125, 0.18) 2px, transparent 2px, transparent 10px),
+        linear-gradient(#e2e5e8 1px, transparent 1px);
+    background-size: auto, 100% var(--pt-hour-px);
+}
+
+.pronote-noh-cell.holiday {
+    background-color: #f1f3f5;
+    background-image: repeating-linear-gradient(-45deg, rgba(108, 117, 125, 0.18) 0, rgba(108, 117, 125, 0.18) 2px, transparent 2px, transparent 10px);
+}
+
+.pronote-head-cell.holiday {
+    background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(108, 117, 125, 0.18) 0,
+        rgba(108, 117, 125, 0.18) 2px,
+        transparent 2px,
+        transparent 10px
+    );
+    color: #6c757d;
+}
+
+
+/* ---- Barre de navigation de semaine ---- */
+.week-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+}
+
+.week-toolbar .week-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.week-toolbar h5 {
+    margin: 0;
+    min-width: 18rem;
+    text-align: center;
+}
+
+/* ---- Bandeau date limite ---- */
+.deadline-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 1.05rem;
+}
+
+.deadline-banner .deadline-icon {
+    font-size: 1.6rem;
+    line-height: 1;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h4 class="mb-0">
+                    🗓️ Planning hebdomadaire - Demandes de matériel
+                </h4>
+                <div>
+                    <button class="btn btn-success btn-sm me-2" onclick="openNewRequestFromCalendar()">
+                        ➕ Nouvelle demande
+                    </button>
+                    <button class="btn btn-light btn-sm me-2" onclick="loadCalendar()">
+                        🔄 Actualiser
+                    </button>
+                    <a href="/requests" class="btn btn-light btn-sm">
+                        📋 Liste des demandes
+                    </a>
+                </div>
+            </div>
+            <div class="card-body">
+                <!-- Prochaine date limite de dépôt (calculée côté serveur, jours fériés compris) -->
+                <div id="deadlineBanner" class="alert alert-warning deadline-banner d-none mb-4" role="status">
+                    <span class="deadline-icon">⏰</span>
+                    <span id="deadlineBannerText"></span>
+                </div>
+
+                <!-- Filtres -->
+                <div class="row mb-4">
+                    <div class="col-md-4">
+                        <label for="calendarFilterTeacher" class="form-label">👨‍🏫 Enseignant</label>
+                        <select class="form-select" id="calendarFilterTeacher">
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="calendarFilterStatus" class="form-label">📊 Statut</label>
+                        <select class="form-select" id="calendarFilterStatus">
+                            <option value="">Tous</option>
+                            <option value="prepared">Préparées</option>
+                            <option value="modified">Modifiées</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="calendarFilterType" class="form-label">📝 Type</label>
+                        <select class="form-select" id="calendarFilterType">
+                            <option value="">Tous</option>
+                            <option value="normal">Demandes normales</option>
+                            <option value="absent">Absences</option>
+                            <option value="no-material">Pas besoin de matériel</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Légende des couleurs -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <div class="card border-0 bg-light">
+                            <div class="card-header bg-transparent border-0 py-2">
+                                <h6 class="mb-0">🎨 Légende des couleurs</h6>
+                            </div>
+                            <div class="card-body py-2">
+                                <div class="row text-center">
+                                    <div class="col-md-2 col-6 mb-2">
+                                        <div class="badge d-flex align-items-center justify-content-center py-2 px-3" style="background-color: #007bff; color: white; border-radius: 8px; font-size: 0.75rem;">
+                                            <span class="me-2">🔵</span>
+                                            <span>Demande normale</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 col-6 mb-2">
+                                        <div class="badge d-flex align-items-center justify-content-center py-2 px-3" style="background-color: #28a745; color: white; border-radius: 8px; font-size: 0.75rem;">
+                                            <span class="me-2">✅</span>
+                                            <span>Préparée</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 col-6 mb-2">
+                                        <div class="badge d-flex align-items-center justify-content-center py-2 px-3" style="background-color: #ffc107; color: #212529; border-radius: 8px; font-size: 0.75rem;">
+                                            <span class="me-2">⚠️</span>
+                                            <span>Modifiée</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 col-6 mb-2">
+                                        <div class="badge d-flex align-items-center justify-content-center py-2 px-3" style="background-color: #dc3545; color: white; border-radius: 8px; font-size: 0.75rem;">
+                                            <span class="me-2">❌</span>
+                                            <span>Enseignant absent</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 col-6 mb-2">
+                                        <div class="badge d-flex align-items-center justify-content-center py-2 px-3" style="background-color: #6f42c1; color: white; border-radius: 8px; font-size: 0.75rem;">
+                                            <span class="me-2">📚</span>
+                                            <span>Pas besoin de matériel</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 col-6 mb-2">
+                                        <div class="badge d-flex align-items-center justify-content-center py-2 px-3" style="background-color: #fd7e14; color: white; border-radius: 8px; font-size: 0.75rem;">
+                                            <span class="me-2">🧪</span>
+                                            <span>Test labo (pas de salle)</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 col-6 mb-2">
+                                        <div class="badge d-flex align-items-center justify-content-center py-2 px-3" style="background-color: #adb5bd; color: white; border-radius: 8px; font-size: 0.75rem;">
+                                            <span class="me-2">⏳</span>
+                                            <span>Cours régulier à vérifier</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Vue semaine type "emploi du temps" -->
+                <div class="row">
+                    <div class="col-12">
+                        <div class="week-calendar">
+                            <div class="week-toolbar">
+                                <div class="week-nav">
+                                    <button class="btn btn-outline-primary btn-sm" onclick="previousWeek()">‹ Semaine précédente</button>
+                                    <h5 id="currentWeek"></h5>
+                                    <button class="btn btn-outline-primary btn-sm" onclick="nextWeek()">Semaine suivante ›</button>
+                                </div>
+                                <button id="btnGenerateWeek" class="btn btn-success fw-semibold"
+                                        title="Crée automatiquement, pour la semaine affichée, les cours réguliers de votre emploi du temps (à vérifier ensuite)">
+                                    ⚡ Générer mes cours de la semaine
+                                </button>
+                            </div>
+                            <div id="noPlanningResults" class="pronote-empty-week d-none">
+                                Aucune demande cette semaine.
+                                Cliquez sur <strong>⚡ Générer mes cours de la semaine</strong> pour pré-remplir votre emploi du temps.
+                            </div>
+                            <div id="holidayWeekMessage" class="pronote-empty-week d-none">
+                                Semaine de vacances, 😄 repose-toi bien !
+                            </div>
+                            <div class="pronote-wrap">
+                                <div class="pronote-timetable" id="pronoteTimetable">
+                                    <!-- La grille horaire type Pronote est générée ici -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+{% include '_request_modal.html' %}
+{% include '_request_modal_js.html' %}
+<script src="{{ asset('js/pages/calendar.js') }}"></script>
+{% endblock %}

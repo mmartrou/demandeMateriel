@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<style>
+/* ---- Grille type Pronote (identique à Calendrier) ---- */
+:root {
+    --pt-hour-px: 60px;
+    --pt-time-col: 56px;
+}
+
+.pronote-wrap {
+    overflow-x: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.pronote-timetable {
+    min-width: 760px;
+}
+
+.pronote-head,
+.pronote-body {
+    display: grid;
+    grid-template-columns: var(--pt-time-col) repeat(5, 1fr);
+}
+
+.pronote-head {
+    border-bottom: 2px solid #dee2e6;
+    background: #f8f9fa;
+}
+
+.pronote-head-cell {
+    padding: 0.5rem 0.25rem;
+    text-align: center;
+    font-weight: 600;
+    color: #495057;
+    border-left: 1px solid #dee2e6;
+}
+
+.pronote-head-cell:first-child {
+    border-left: none;
+}
+
+.pronote-body {
+    position: relative;
+}
+
+.pronote-time-col {
+    position: relative;
+    border-right: 1px solid #dee2e6;
+}
+
+.pronote-time-label {
+    position: absolute;
+    right: 6px;
+    transform: translateY(-50%);
+    font-size: 0.72rem;
+    color: #adb5bd;
+    white-space: nowrap;
+}
+
+.pronote-day-col {
+    position: relative;
+    border-left: 1px solid #eef0f2;
+    background-image: linear-gradient(#eef0f2 1px, transparent 1px);
+    background-size: 100% var(--pt-hour-px);
+    background-position: 0 0;
+}
+
+.pronote-event {
+    position: absolute;
+    border-radius: 0.35rem;
+    padding: 0.2rem 0.35rem;
+    color: #fff !important;
+    overflow: hidden;
+    font-size: 0.72rem;
+    line-height: 1.15;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+    border-left: 3px solid rgba(0, 0, 0, 0.25);
+    transition: box-shadow 0.15s, filter 0.15s;
+    background-color: #007bff;
+}
+
+.pronote-event:hover,
+.pronote-event:focus {
+    filter: brightness(1.06);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    z-index: 5;
+    outline: none;
+}
+
+.pronote-event .ev-time {
+    font-weight: 700;
+    display: block;
+}
+
+.pronote-event .ev-class {
+    font-weight: 600;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pronote-empty-week {
+    padding: 2rem;
+    text-align: center;
+    color: #6c757d;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h3>🗓️ Mon emploi du temps type</h3>
+    <p class="text-muted">
+        Déclarez ici les cours que vous avez chaque semaine (jour + horaire + niveau).
+        Vous pourrez ensuite générer automatiquement, semaine par semaine, une demande "Pas besoin de matériel"
+        pour chacun — à vérifier et compléter uniquement si un TP est prévu.
+    </p>
+
+    <div class="card mb-4">
+        <div class="card-header">➕ Ajouter un cours récurrent</div>
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label for="dayOfWeek" class="form-label">Jour</label>
+                    <select id="dayOfWeek" class="form-select">
+                        <option value="0">Lundi</option>
+                        <option value="1">Mardi</option>
+                        <option value="2">Mercredi</option>
+                        <option value="3">Jeudi</option>
+                        <option value="4">Vendredi</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="courseHoraire" class="form-label">Horaire</label>
+                    <select id="courseHoraire" class="form-select">
+                        <option value="">Sélectionner un horaire</option>
+                        <optgroup label="🌅 Matin">
+                            {% for slot in site.slots_morning %}
+                            <option value="{{ slot }}">{{ slot }}</option>
+                            {% endfor %}
+                        </optgroup>
+                        <optgroup label="🌇 Après-midi">
+                            {% for slot in site.slots_afternoon %}
+                            <option value="{{ slot }}">{{ slot }}</option>
+                            {% endfor %}
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="courseClassName" class="form-label">Niveau</label>
+                    <select id="courseClassName" class="form-select">
+                        <option value="">Sélectionner un niveau</option>
+                        {% for l in levels %}
+                        <option value="{{ l.name }}">{{ l.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button id="btnAddCourse" class="btn btn-primary w-100">Ajouter</button>
+                </div>
+            </div>
+            <small class="text-muted d-block mt-2">Un seul cours par jour+horaire : en ajouter un sur un créneau déjà utilisé le remplace.</small>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header">🗓️ Mon emploi du temps</div>
+        <div class="card-body">
+            <div class="pronote-wrap">
+                <div class="pronote-timetable" id="scheduleGrid"></div>
+            </div>
+            <div id="scheduleEmpty" class="pronote-empty-week d-none">Aucun cours récurrent défini pour l'instant.</div>
+            <small class="text-muted d-block mt-2">Cliquez sur un cours pour le supprimer.</small>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">⚡ Générer les cours d'une semaine</div>
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label for="weekStart" class="form-label">Semaine du (lundi)</label>
+                    <input type="date" id="weekStart" class="form-control">
+                    <small class="text-muted">N'importe quelle date fonctionne : elle est automatiquement ramenée au lundi de sa semaine.</small>
+                </div>
+                <div class="col-md-4">
+                    <button id="btnGenerate" class="btn btn-success">Générer les cours de cette semaine</button>
+                </div>
+            </div>
+            <div id="generateResult" class="mt-3"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ asset('js/pages/mon_emploi_du_temps.js') }}"></script>
+{% endblock %}

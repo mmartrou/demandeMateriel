@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>{% block title %}{{ site.name }}{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ asset('css/style.css') }}" rel="stylesheet">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="{{ url_for('pages.accueil') }}">
+                🧪 {{ site.name }}
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    {% if current_user %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('pages.index') }}">
+                                ➕ Nouvelle demande
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('pages.view_requests') }}">
+                                📋 Voir les demandes
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('pages.calendar') }}">
+                                🗓️ Calendrier
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('mes_tps.mes_tps') }}">
+                                📚 Mes TPs
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('mes_tps.mon_emploi_du_temps') }}">
+                                🗓️ Mon emploi du temps
+                            </a>
+                        </li>
+                        {% if effective_user_mode in ('admin', 'labo') %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('pages.planning') }}">
+                                    📊 Salles spécifiques
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('edition_planning.planning_editor') }}">
+                                    🗂️ Éditeur de planning
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('admin.dashboard') }}">
+                                    ⚙️ Admin
+                                </a>
+                            </li>
+                        {% endif %}
+                        {% if current_user.role == 'admin' %}
+                            <li class="nav-item d-flex align-items-center px-2">
+                                <label for="acting-mode-select" class="text-white small me-2 mb-0">Mode</label>
+                                <select id="acting-mode-select" class="form-select form-select-sm bg-white text-dark" style="width: 145px;">
+                                    <option value="admin" {% if effective_user_mode == 'admin' %}selected{% endif %}>Admin</option>
+                                    <option value="teacher" {% if effective_user_mode == 'teacher' %}selected{% endif %}>Prof</option>
+                                </select>
+                            </li>
+                        {% endif %}
+                        <li class="nav-item d-flex align-items-center text-white px-2 small">
+                            {{ current_user.full_name or current_user.email }}
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logout-link">🚪 Déconnexion</a>
+                        </li>
+                    {% else %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('auth.login') }}">🔐 Connexion</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        {% block content %}{% endblock %}
+    </div>
+
+    <!-- Toast container for notifications -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div id="successToast" class="toast" role="alert">
+            <div class="toast-header bg-success text-white">
+                ✅ <strong class="me-auto">Succès</strong>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+            </div>
+            <div class="toast-body" id="successToastBody"></div>
+        </div>
+        
+        <div id="errorToast" class="toast" role="alert">
+            <div class="toast-header bg-danger text-white">
+                ❌ <strong class="me-auto">Erreur</strong>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+            </div>
+            <div class="toast-body" id="errorToastBody"></div>
+        </div>
+    </div>
+
+    <!-- Footer with admin link -->
+    <footer class="bg-light text-center py-3 mt-5">
+        <div class="container">
+            <small class="text-muted">
+                Système de demande de matériel de laboratoire -
+                {% if current_user and current_user.role == 'admin' %}
+                    <a href="{{ url_for('admin.dashboard') }}" class="text-decoration-none text-muted">
+                        <small>Gestion administrateur</small>
+                    </a>
+                {% else %}
+                    <small>Accès enseignant sécurisé</small>
+                {% endif %}
+            </small>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Valeurs calculées par Flask, lues par les fichiers de static/js (qui ne peuvent pas contenir de Jinja)
+        window.SITE_CONFIG = {{ site_config | tojson }};
+        window.APP_CONFIG = {
+            userMode: {{ effective_user_mode | tojson }},
+            userRole: {{ (current_user.get('role') if current_user else None) | tojson }},
+            myTeacherId: {{ ((current_user.get('teacher_id') if current_user else None) or None) | tojson }},
+            dureesParNiveau: { {% for l in levels %}{{ l.name | tojson }}: {{ l.default_duration or 85 }}{{ ',' if not loop.last }}{% endfor %} },
+            groupesParNiveau: { {% for l in levels %}{{ l.name | tojson }}: {{ l.default_groups }}{{ ',' if not loop.last }}{% endfor %} }
+        };
+    </script>
+    <script src="{{ asset('js/main.js') }}"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const logoutLink = document.getElementById('logout-link');
+            if (logoutLink) {
+                logoutLink.addEventListener('click', async function (event) {
+                    event.preventDefault();
+                    try {
+                        await fetch('{{ url_for("auth.logout") }}', { method: 'POST' });
+                    } finally {
+                        window.location.href = '{{ url_for("auth.login") }}';
+                    }
+                });
+            }
+
+            const actingModeSelect = document.getElementById('acting-mode-select');
+            if (actingModeSelect) {
+                actingModeSelect.addEventListener('change', async function () {
+                    const selectedMode = this.value;
+                    this.disabled = true;
+                    try {
+                        const response = await fetch('{{ url_for("auth.api_set_acting_mode") }}', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ mode: selectedMode })
+                        });
+
+                        const payload = await response.json();
+                        if (!response.ok || !payload.success) {
+                            throw new Error(payload.error || 'Impossible de changer de mode');
+                        }
+
+                        window.location.reload();
+                    } catch (error) {
+                        alert(error.message || 'Erreur de changement de mode');
+                        this.value = this.value === 'admin' ? 'teacher' : 'admin';
+                    } finally {
+                        this.disabled = false;
+                    }
+                });
+            }
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

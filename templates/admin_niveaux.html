@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Gérer les niveaux{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Gérer les niveaux</h2>
+        <a href="{{ url_for('admin.dashboard') }}" class="btn btn-outline-secondary">← Retour admin</a>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Niveaux / Classes</h5>
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addLevelModal">
+                ➕ Nouveau niveau
+            </button>
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-striped table-hover mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Nom</th>
+                        <th>Nom court <small class="fw-normal text-muted">(cliquer pour modifier)</small></th>
+                        <th>Durée (min) <small class="fw-normal text-muted">(cliquer pour modifier)</small></th>
+                        <th>Groupes par défaut <small class="fw-normal text-muted">(cliquer pour modifier)</small></th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for l in levels %}
+                    <tr>
+                        <td>{{ l.name }}</td>
+                        <td>
+                            <span class="level-short-name-display"
+                                  style="cursor:pointer; border-bottom: 1px dashed #aaa;"
+                                  onclick="editLevelShortName(this, {{ l.id }})"
+                                  title="Cliquer pour modifier">{{ l.short_name or '—' }}</span>
+                        </td>
+                        <td>
+                            <span class="level-duration-display"
+                                  style="cursor:pointer; border-bottom: 1px dashed #aaa;"
+                                  onclick="editLevelDuration(this, {{ l.id }})"
+                                  title="Cliquer pour modifier">{{ l.default_duration or 85 }}</span>
+                        </td>
+                        <td>
+                            <span class="level-groups-display"
+                                  style="cursor:pointer; border-bottom: 1px dashed #aaa;"
+                                  onclick="editLevelGroups(this, {{ l.id }})"
+                                  title="Cliquer pour modifier">{{ l.default_groups }}</span>
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-danger"
+                                onclick="confirmDeleteLevel({{ l.id }}, '{{ l.name }}')">
+                                🗑️ Supprimer
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal nouveau niveau -->
+<div class="modal fade" id="addLevelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Ajouter un niveau</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Nom du niveau</label>
+                    <input type="text" class="form-control" id="newLevelName" placeholder="Ex : Terminale Physique">
+                </div>
+                <div id="addLevelResult" class="mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="saveNewLevel()">Créer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal confirmation suppression niveau -->
+<div class="modal fade" id="deleteLevelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">Supprimer le niveau</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Supprimer le niveau <strong id="deleteLevelName"></strong> ?</p>
+                <div class="alert alert-warning py-2">
+                    Les demandes existantes utilisant ce niveau ne seront pas affectées.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-danger" onclick="doDeleteLevel()">Supprimer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ asset('js/pages/admin_niveaux.js') }}"></script>
+{% endblock %}

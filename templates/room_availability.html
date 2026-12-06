@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+
+{% block title %}{{ availability_title }} - administration{% endblock %}
+
+{% block extra_css %}
+<style>
+.time-slot {
+    border: 1px solid #dee2e6;
+    padding: 8px;
+    margin: 2px;
+    border-radius: 4px;
+    cursor: pointer;
+    text-align: center;
+    font-size: 12px;
+    transition: all 0.2s;
+}
+
+.time-slot.available {
+    background-color: #d4edda;
+    color: #155724;
+    border-color: #c3e6cb;
+}
+
+.time-slot.available:hover {
+    background-color: #c1e1c5;
+}
+
+.time-slot:not(.available) {
+    background-color: #f8f9fa;
+    color: #6c757d;
+}
+
+.time-slot:not(.available):hover {
+    background-color: #e9ecef;
+}
+
+.day-column {
+    min-width: 120px;
+}
+
+.time-grid {
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+.current-slots {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.slot-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    background-color: #f8f9fa;
+}
+
+.slot-item:hover {
+    background-color: #e9ecef;
+}
+
+.btn-remove {
+    padding: 2px 8px;
+    font-size: 12px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1><i class="fas fa-door-open"></i> {{ availability_title }}</h1>
+                <a href="/admin" class="btn btn-secondary">
+                    <i class="fas fa-arrow-left"></i> Retour Admin
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header"><h5 class="mb-0"><i class="fas fa-door-open"></i> Salles concernées</h5></div>
+        <div class="card-body">
+            <p class="text-muted mb-3">
+                Une salle <strong>toujours disponible</strong> (la plupart) n'a pas de créneaux. Activez l'interrupteur
+                uniquement pour une salle <strong>pas toujours disponible pour la physique-chimie</strong> (ex : partagée
+                avec une autre matière) : elle ne sera alors utilisée que sur les créneaux déclarés ci-dessous.
+                Pour ajouter ou renommer une salle : <a href="{{ url_for('salles.view_rooms') }}">Gestion des salles</a>.
+            </p>
+            {% if not all_rooms %}
+            <div class="alert alert-info mb-0">Aucune salle n'existe encore. Ajoutez-en dans <a href="{{ url_for('salles.view_rooms') }}">Gestion des salles</a>.</div>
+            {% endif %}
+            <div class="row g-2">
+                {% for room in all_rooms %}
+                <div class="col-6 col-md-3 col-lg-2">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="limited-{{ room.id }}"
+                               {% if room.limited_availability %}checked{% endif %}
+                               onchange="availabilityManager.toggleLimited({{ room.id }}, '{{ room.name|e }}', this)">
+                        <label class="form-check-label" for="limited-{{ room.id }}">{{ room.name }}</label>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Créneaux actuels -->
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-list"></i> Créneaux configurés</h5>
+                </div>
+                <div class="card-body">
+                    <div id="current-slots" class="current-slots">
+                        <div id="loading-slots" class="text-center py-3">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Chargement...</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <p class="text-muted mb-1">
+                            <strong>Total :</strong> <span id="total-slots" class="text-info">0</span> créneaux
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ajout manuel -->
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-plus"></i> Ajouter un créneau</h5>
+                </div>
+                <div class="card-body">
+                    <form id="add-slot-form">
+                        <div class="mb-3">
+                            <label for="salle" class="form-label">Salle</label>
+                            <select class="form-select" id="salle" required>
+                                <option value="">Sélectionner une salle</option>
+                                {% for room in all_rooms if room.limited_availability %}
+                                <option value="{{ room.id }}">{{ room.name }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if not all_rooms|selectattr('limited_availability')|list %}
+                            <div class="alert alert-warning py-2 mt-2 mb-0">
+                                Aucune salle n'est « à disponibilité limitée ». Activez l'interrupteur d'une salle ci-dessus.
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="jour" class="form-label">Jour</label>
+                            <select class="form-select" id="jour" required>
+                                <option value="">Sélectionner un jour</option>
+                                <option value="lundi">Lundi</option>
+                                <option value="mardi">Mardi</option>
+                                <option value="mercredi">Mercredi</option>
+                                <option value="jeudi">Jeudi</option>
+                                <option value="vendredi">Vendredi</option>
+                                <option value="samedi">Samedi</option>
+                                <option value="dimanche">Dimanche</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="heure_debut" class="form-label">Heure de début</label>
+                            <div class="row">
+                                <div class="col-6">
+                                    <select class="form-select" id="heure_debut_h" required>
+                                        <option value="">Heure</option>
+                                        <option value="09">09h</option>
+                                        <option value="10">10h</option>
+                                        <option value="11">11h</option>
+                                        <option value="12">12h</option>
+                                        <option value="13">13h</option>
+                                        <option value="14">14h</option>
+                                        <option value="15">15h</option>
+                                        <option value="16">16h</option>
+                                        <option value="17">17h</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <select class="form-select" id="heure_debut_m" required>
+                                        <option value="">Minutes</option>
+                                        <option value="00">00</option>
+                                        <option value="05">05</option>
+                                        <option value="10">10</option>
+                                        <option value="15">15</option>
+                                        <option value="20">20</option>
+                                        <option value="25">25</option>
+                                        <option value="30">30</option>
+                                        <option value="35">35</option>
+                                        <option value="40">40</option>
+                                        <option value="45">45</option>
+                                        <option value="50">50</option>
+                                        <option value="55">55</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <small class="text-muted">Heures de 9h à 17h, minutes par multiples de 5</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="heure_fin" class="form-label">Heure de fin</label>
+                            <div class="row">
+                                <div class="col-6">
+                                    <select class="form-select" id="heure_fin_h" required>
+                                        <option value="">Heure</option>
+                                        <option value="09">09h</option>
+                                        <option value="10">10h</option>
+                                        <option value="11">11h</option>
+                                        <option value="12">12h</option>
+                                        <option value="13">13h</option>
+                                        <option value="14">14h</option>
+                                        <option value="15">15h</option>
+                                        <option value="16">16h</option>
+                                        <option value="17">17h</option>
+                                        <option value="18">18h</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <select class="form-select" id="heure_fin_m" required>
+                                        <option value="">Minutes</option>
+                                        <option value="00">00</option>
+                                        <option value="05">05</option>
+                                        <option value="10">10</option>
+                                        <option value="15">15</option>
+                                        <option value="20">20</option>
+                                        <option value="25">25</option>
+                                        <option value="30">30</option>
+                                        <option value="35">35</option>
+                                        <option value="40">40</option>
+                                        <option value="45">45</option>
+                                        <option value="50">50</option>
+                                        <option value="55">55</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <small class="text-muted">Heures de 9h à 17h, minutes par multiples de 5</small>
+                        </div>
+
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="fas fa-plus"></i> Ajouter le Créneau
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Planning visuel -->
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-calendar-week"></i> Planning hebdomadaire</h5>
+                </div>
+                <div class="card-body">
+                    <div id="weekly-planning" class="text-center">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Génération du planning...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de confirmation de suppression -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirmer la suppression</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                Êtes-vous sûr de vouloir supprimer ce créneau ?
+                <div class="mt-2">
+                    <strong id="delete-slot-info"></strong>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-danger" id="confirm-delete">Supprimer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ asset('js/pages/room_availability.js') }}"></script>
+{% endblock %}

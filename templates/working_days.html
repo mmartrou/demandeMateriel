@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+
+{% block title %}Configuration jours ouvrés{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2>📅 Configuration des Jours Ouvrés</h2>
+                <a href="/admin" class="btn btn-secondary">
+                    <i class="fas fa-arrow-left"></i> Retour admin
+                </a>
+            </div>
+            
+            <!-- Instructions -->
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle"></i>
+                <strong>Instructions :</strong>
+                Cliquez sur un jour pour le marquer comme ouvré (vert) ou non-ouvré (rouge).
+                Les weekends sont non-ouvrés par défaut. Cette configuration affecte le calcul du délai de dépôt.
+            </div>
+
+            <!-- Délai de dépôt -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-hourglass-half"></i> Délai de dépôt des demandes</h5>
+                </div>
+                <div class="card-body">
+                    {% if current_user and current_user.role in ('admin', 'labo') %}
+                    <div class="row g-2 align-items-end">
+                        <div class="col-auto">
+                            <label for="deadlineDaysInput" class="form-label mb-0">Jours ouvrés d'avance requis</label>
+                            <input type="number" min="0" step="1" class="form-control" id="deadlineDaysInput" style="width: 100px;">
+                        </div>
+                        <div class="col-auto">
+                            <button class="btn btn-primary" id="saveDeadlineDays">
+                                <i class="fas fa-save"></i> Enregistrer
+                            </button>
+                        </div>
+                    </div>
+                    <small class="text-muted d-block mt-2">
+                        Valeur par défaut : 2. À réduire temporairement pour gérer un cas exceptionnel (ex : jour férié imprévu, urgence).
+                    </small>
+                    <div id="deadlineDaysResult" class="mt-2"></div>
+                    {% else %}
+                    <p class="mb-0">Délai actuel : <strong id="deadlineDaysReadonly">-</strong> jour(s) ouvré(s) d'avance requis.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Navigation mois -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="row align-items-center">
+                        <div class="col-md-4">
+                            <button class="btn btn-outline-primary" id="prevMonth">
+                                <i class="fas fa-chevron-left"></i> Mois précédent
+                            </button>
+                        </div>
+                        <div class="col-md-4 text-center">
+                            <h4 id="currentMonthYear" class="mb-0"></h4>
+                        </div>
+                        <div class="col-md-4 text-end">
+                            <button class="btn btn-outline-primary" id="nextMonth">
+                                Mois suivant <i class="fas fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card-body">
+                    <!-- Légende -->
+                    <div class="mb-3 text-center">
+                        <span class="badge bg-success me-2">
+                            <i class="fas fa-check"></i> Jour ouvré
+                        </span>
+                        <span class="badge bg-danger me-2">
+                            <i class="fas fa-times"></i> Jour non-ouvré
+                        </span>
+                    </div>
+
+                    <!-- Calendrier -->
+                    <div id="workingDaysCalendar" class="calendar-container">
+                        <div id="calendar-loading" class="text-center py-4">
+                            <i class="fas fa-spinner fa-spin"></i> Chargement du calendrier...
+                        </div>
+                        <!-- Le calendrier sera généré par JavaScript -->
+                    </div>
+                    
+                    <!-- Debug info -->
+                    <div id="debug-info" class="mt-3 p-2 bg-light rounded" style="display: none;">
+                        <small class="text-muted">Debug: <span id="debug-text">Initialisation...</span></small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions rapides -->
+            <div class="row mt-4">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-hand-pointer"></i> Sélection multiple</h5>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted mb-3">
+                                <small>
+                                    <strong>Ctrl + Clic :</strong> Sélection individuelle<br>
+                                    <strong>Shift + Clic :</strong> Sélection par plage
+                                </small>
+                            </p>
+                            <div id="multiSelectControls" style="display: none;">
+                                <div class="alert alert-info">
+                                    <strong><span id="selectedDaysCount">0</span> jour(s) sélectionné(s)</strong>
+                                </div>
+                                <button class="btn btn-success btn-sm me-2" id="markSelectedWorking">
+                                    <i class="fas fa-check"></i> Marquer comme ouvré
+                                </button>
+                                <button class="btn btn-danger btn-sm me-2" id="markSelectedNonWorking">
+                                    <i class="fas fa-times"></i> Marquer comme non-ouvré
+                                </button>
+                                <button class="btn btn-secondary btn-sm" id="clearSelection">
+                                    <i class="fas fa-times-circle"></i> Annuler sélection
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-info"></i> Statistiques</h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="calendarStats">
+                                <p class="mb-1">
+                                    <strong>Jours ouvrés :</strong> 
+                                    <span id="workingDaysCount" class="text-success">-</span>
+                                </p>
+                                <p class="mb-0">
+                                    <strong>Jours non-ouvrés :</strong> 
+                                    <span id="nonWorkingDaysCount" class="text-danger">-</span>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal pour détails jour -->
+<div class="modal fade" id="dayDetailsModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Détails du jour</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="dayConfigForm">
+                    <div class="mb-3">
+                        <label class="form-label">Date :</label>
+                        <input type="text" id="modalDate" class="form-control" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Statut :</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="workingStatus" id="isWorking" value="true">
+                            <label class="form-check-label text-success" for="isWorking">
+                                <i class="fas fa-check"></i> Jour ouvré
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="workingStatus" id="isNotWorking" value="false">
+                            <label class="form-check-label text-danger" for="isNotWorking">
+                                <i class="fas fa-times"></i> Jour non-ouvré
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="dayDescription" class="form-label">Description (optionnel) :</label>
+                        <input type="text" class="form-control" id="dayDescription" placeholder="Ex: Jour férié, Vacances...">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-danger" id="resetDayConfig">
+                    <i class="fas fa-undo"></i> Réinitialiser
+                </button>
+                <button type="button" class="btn btn-primary" id="saveDayConfig">
+                    <i class="fas fa-save"></i> Sauvegarder
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.calendar-container {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.calendar-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 auto;
+}
+
+.calendar-table th,
+.calendar-table td {
+    border: 1px solid #dee2e6;
+    padding: 8px;
+    text-align: center;
+    vertical-align: middle;
+    position: relative;
+    min-width: 40px;
+    height: 50px;
+}
+
+.calendar-table th {
+    background-color: #f8f9fa;
+    font-weight: bold;
+}
+
+.calendar-day {
+    cursor: pointer;
+    transition: all 0.3s ease;
+    border-radius: 4px;
+    margin: 2px;
+    padding: 6px;
+    min-height: 35px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 500;
+}
+
+.calendar-day:hover {
+    transform: scale(1.05);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.calendar-day.working {
+    background-color: #d4edda;
+    color: #155724;
+    border: 2px solid #c3e6cb;
+}
+
+.calendar-day.non-working {
+    background-color: #f8d7da;
+    color: #721c24;
+    border: 2px solid #f5c6cb;
+}
+
+.calendar-day.today {
+    font-weight: bold;
+    position: relative;
+}
+
+.calendar-day.today::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 8px;
+    height: 8px;
+    background-color: #007bff;
+    border-radius: 50%;
+}
+
+.calendar-day.selected {
+    box-shadow: 0 0 0 3px #007bff;
+    z-index: 1;
+    position: relative;
+}
+
+.calendar-day.selected::after {
+    content: '✓';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    font-size: 12px;
+    font-weight: bold;
+    color: #007bff;
+    background: white;
+    border-radius: 50%;
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.other-month {
+    opacity: 0.3;
+}
+
+.day-number {
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.day-status {
+    font-size: 10px;
+    margin-top: 2px;
+}
+
+@media (max-width: 768px) {
+    .calendar-table th,
+    .calendar-table td {
+        padding: 4px;
+        min-width: 35px;
+        height: 40px;
+    }
+    
+    .calendar-day {
+        padding: 4px;
+        min-height: 30px;
+    }
+    
+    .day-number {
+        font-size: 12px;
+    }
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ asset('js/pages/working_days.js') }}"></script>
+{% endblock %}

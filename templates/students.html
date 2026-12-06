@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}Gestion des effectifs{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h2>Gestion des effectifs d'Élèves</h2>
+                    <p class="text-muted">Configuration du nombre d'élèves par enseignant et niveau</p>
+                </div>
+                <div class="btn-group">
+                    <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addStudentModal">
+                        <i class="fas fa-plus"></i> Ajouter un effectif
+                    </button>
+                    <a href="{{ url_for('admin.dashboard') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left"></i> Retour admin
+                    </a>
+                </div>
+            </div>
+
+            <!-- Students Table -->
+            <div class="card">
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover" id="studentsTable">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>Enseignant</th>
+                                    <th>Niveau</th>
+                                    <th>Nombre d'élèves</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentsTableBody">
+                                <!-- Will be filled by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Student Modal -->
+<div class="modal fade" id="addStudentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Ajouter un effectif</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addStudentForm">
+                    <div class="mb-3">
+                        <label for="addTeacherName" class="form-label">Nom de l'enseignant</label>
+                        <input type="text" class="form-control" id="addTeacherName" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="addLevel" class="form-label">Niveau</label>
+                        <select class="form-control" id="addLevel" required>
+                            <option value="2nde">2nde</option>
+                            <option value="1ère">1ère</option>
+                            <option value="Terminale">Terminale</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="addStudentCount" class="form-label">Nombre d'élèves</label>
+                        <input type="number" class="form-control" id="addStudentCount" min="1" max="50" value="20" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-success" onclick="addStudent()">Ajouter</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Student Modal -->
+<div class="modal fade" id="editStudentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Modifier l'effectif</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editStudentForm">
+                    <input type="hidden" id="editStudentId">
+                    <div class="mb-3">
+                        <label for="editTeacherName" class="form-label">Nom de l'enseignant</label>
+                        <input type="text" class="form-control" id="editTeacherName" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editLevel" class="form-label">Niveau</label>
+                        <select class="form-control" id="editLevel" required>
+                            <option value="2nde">2nde</option>
+                            <option value="1ère">1ère</option>
+                            <option value="Terminale">Terminale</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editStudentCount" class="form-label">Nombre d'élèves</label>
+                        <input type="number" class="form-control" id="editStudentCount" min="1" max="50" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger" onclick="deleteStudent()">Supprimer</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="saveStudent()">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ asset('js/pages/students.js') }}"></script>
+{% endblock %}

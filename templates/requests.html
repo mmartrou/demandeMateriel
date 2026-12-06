@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}Toutes les demandes - Demande de matériel{% endblock %}This table is empty
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <div class="row align-items-center">
+                    <div class="col">
+                        <h4 class="mb-0">
+                            📋 Toutes les demandes de matériel
+                        </h4>
+                    </div>
+                    <div class="col-auto">
+                        <button class="btn btn-light btn-sm me-2" onclick="loadRequests()">
+                            🔄 Actualiser
+                        </button>
+                        <button class="btn btn-success btn-sm" onclick="exportRequests()">
+                            📥 Export CSV
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body">
+                <!-- Filters -->
+                <div class="row mb-3">
+                    <div class="col-md-3">
+                        <label for="filterTeacher" class="form-label">Filtrer par enseignant:</label>
+                        <select class="form-select" id="filterTeacher" onchange="loadRequests()">
+                            <option value="">Tous les enseignants</option>
+                            {% for teacher in teachers %}
+                            <option value="{{ teacher.id }}">{{ teacher.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="filterStartDate" class="form-label">Date de début:</label>
+                        <input type="date" class="form-control" id="filterStartDate" onchange="loadRequests()">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="filterEndDate" class="form-label">Date de fin:</label>
+                        <input type="date" class="form-control" id="filterEndDate" onchange="loadRequests()">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="filterStatus" class="form-label">Statut:</label>
+                        <select class="form-select" id="filterStatus" onchange="loadRequests()">
+                            <option value="">Tous</option>
+                            <option value="prepared">Préparées</option>
+                            <option value="not-prepared">Non préparées</option>
+                            <option value="modified">Modifiées</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <!-- Loading indicator -->
+                <div id="loadingIndicator" class="text-center d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Chargement...</span>
+                    </div>
+                </div>
+                
+                <!-- Table -->
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover" id="requestsTable">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>ID</th>
+                                <th>Enseignant</th>
+                                <th>🏷️ Nom de demande</th>
+                                <th title="Observation labo">Obs</th>
+                                <th>📅 Date</th>
+                                <th>⏰ Horaire</th>
+                                <th>🎓 Niveau</th>
+                                <th>👥 Groupes</th>
+                                <th>💻 Ordinateurs</th>
+                                <!-- <th>📋 Description</th> -->
+                                <!-- <th>🔬 Matériel prof</th> -->
+                                <!-- <th>📝 Notes</th> -->
+                                <!-- <th>📁 Image</th> -->
+                                <th>📊 Statut</th>
+                                <th>⚙️ Actions</th>
+                                <th>📅 Créé le</th>
+                            </tr>
+                        </thead>
+                        <tbody id="requestsTableBody">
+                            <!-- Requests will be loaded here -->
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- No results message -->
+                <div id="noResults" class="text-center text-muted d-none">
+                    <i class="fas fa-inbox fa-3x mb-3"></i>
+                    <p>Aucune demande trouvée avec les filtres sélectionnés.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include '_request_modal.html' %}
+{% endblock %}
+{% block extra_js %}
+{% include '_request_modal_js.html' %}
+<script src="{{ asset('js/pages/requests.js') }}"></script>
+{% endblock %}
