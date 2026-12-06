@@ -747,6 +747,9 @@ def generer_excel_from_saved_planning(planning_data, date_str):
                     teacher = c.get('teacher_short_name') or c.get('teacher', '')
                     level_display = c.get('level_short_name') or level
                     rest_lines = [level_display]
+                    remplacant = c.get('substitute_short_name') or c.get('substitute')
+                    if remplacant:
+                        rest_lines.insert(0, f"({remplacant})")
                     labo_obs = (c.get('labo_observations') or '').strip()
                     if labo_obs:
                         rest_lines.append(labo_obs)
@@ -762,7 +765,10 @@ def generer_excel_from_saved_planning(planning_data, date_str):
                     content = _teacher_rich_text(teacher, rest_lines, highlight_lines)
                 else:
                     teacher = c.get('teacher', '')
-                    content = _teacher_rich_text(teacher, [level])
+                    rest_lines = [level]
+                    if c.get('substitute'):
+                        rest_lines.insert(0, f"({c['substitute']})")
+                    content = _teacher_rich_text(teacher, rest_lines)
 
                 if idx_start < len(cell_matrix) and salle_idx < len(cell_matrix[idx_start]):
                     cell_matrix[idx_start][salle_idx]["content"]    = content

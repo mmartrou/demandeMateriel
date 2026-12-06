@@ -552,6 +552,11 @@
 
         const teacherDisplay = course.teacher_short_name || course.teacher;
         const levelDisplay = course.level_short_name || course.level;
+        // Remplaçant : le titulaire reste affiché (techniciens et enseignants ne savent pas forcément qu'il
+        // est absent), le remplaçant est écrit en dessous entre parenthèses
+        const substituteName = course.substitute_short_name || course.substitute;
+        const substituteLine = substituteName
+            ? `<div class="course-substitute" style="font-size:0.9em; font-weight:600; line-height:1.1;">(${escapeHtml(substituteName)})</div>` : '';
         const laboObs = course.labo_observations ? `<div style="font-size:0.75em; color:#555; margin-top:2px; font-style:italic;">${course.labo_observations}</div>` : '';
         const isClasseEntiere = course.level === '2nd Classe';
         const studentLine = (isClasseEntiere && course.students > 0)
@@ -563,6 +568,7 @@
         card.innerHTML = `
             ${preparedBadge}
             <div style="font-weight:bold; font-size:1.5em; line-height:1.2;">${teacherDisplay}</div>
+            ${substituteLine}
             <div style="font-size:0.9em;">${levelDisplay}</div>
             ${laboObs}
             ${studentLine}
@@ -1286,7 +1292,7 @@
                         <div class="card-body py-2">
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <div>
-                                    <strong>${teacherDisplay}</strong> — ${levelDisplay}
+                                    <strong>${teacherDisplay}</strong>${(r.substitute_short_name || r.substitute) ? ` (${escapeHtml(r.substitute_short_name || r.substitute)})` : ''} — ${levelDisplay}
                                     <span class="text-muted">(${r.time}, ${r.duration} min)</span>
                                     ${r.request_name ? `<div class="small fst-italic text-muted">${r.request_name}</div>` : ''}
                                 </div>

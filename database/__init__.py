@@ -49,6 +49,7 @@ from .demandes import (  # noqa: E402, F401
     confirm_draft_request,
     delete_material_request,
     update_room_type,
+    set_request_substitute,
     SYNCABLE_REQUEST_FIELDS,
     sync_field_to_related_requests,
 )
@@ -74,6 +75,7 @@ from .plannings import (  # noqa: E402, F401
     set_planning_observations,
     get_lab_test_requests,
     get_labo_observations_map,
+    get_substitutes_map,
     get_standard_occupation,
     set_standard_occupation,
 )

@@ -227,7 +227,9 @@ def init_database():
         ('is_lab_test', 'BOOLEAN DEFAULT FALSE'),
         ('is_draft', 'BOOLEAN DEFAULT FALSE'),
         ('labo_observations', 'TEXT'),
-        ('room_type_manual', 'BOOLEAN DEFAULT FALSE')
+        ('room_type_manual', 'BOOLEAN DEFAULT FALSE'),
+        # Enseignant qui fait cours à la place du titulaire (teacher_id) : NULL = pas de remplacement
+        ('substitute_teacher_id', 'INTEGER')
     ]
     
     for column_name, column_type in columns_to_add:

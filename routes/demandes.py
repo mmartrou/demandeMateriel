@@ -13,6 +13,7 @@ from database import (
     get_db_connection,
     get_material_request_by_id,
     get_material_requests,
+    set_request_substitute,
     sync_field_to_related_requests,
     toggle_prepared_status,
     update_material_request,
@@ -34,6 +35,25 @@ from deadline_utils import _now_local
 
 bp = Blueprint('demandes', __name__)
 
+# Couleur des cours remplacés dans les calendriers (identique pour le titulaire et le remplaçant)
+REPLACEMENT_COLOR = '#20c997'
+
+
+def _parse_substitute(data, titular_id):
+    """Lit `substitute_teacher_id` dans la requête. Renvoie (id ou None, message d'erreur ou None)."""
+    raw = data.get('substitute_teacher_id')
+    if raw in (None, '', 0, '0'):
+        return None, None
+    try:
+        substitute_id = int(raw)
+    except (TypeError, ValueError):
+        return None, 'Remplaçant invalide'
+    if substitute_id == int(titular_id):
+        return None, 'Le remplaçant doit être différent du titulaire'
+    if substitute_id not in {int(t['id']) for t in get_all_teachers()}:
+        return None, 'Remplaçant introuvable'
+    return substitute_id, None
+
 
 @bp.route('/api/teachers', methods=['GET'])
 def api_get_teachers():
@@ -50,6 +70,12 @@ def api_get_teachers():
             'name': teacher['name']
         })
     return jsonify(teachers_list)
+
+
+@bp.route('/api/substitute-candidates', methods=['GET'])
+def api_substitute_candidates():
+    """Tous les enseignants (y compris soi-même) : choix possibles pour « Remplacé par »."""
+    return jsonify([{'id': t['id'], 'name': t['name']} for t in get_all_teachers()])
 
 
 @bp.route('/api/replacement-teachers', methods=['GET'])
@@ -124,7 +150,10 @@ def api_get_requests():
                 'custom_duration': req[20] if len(req) > 20 else None,
                 'is_lab_test': bool(req[21]) if len(req) > 21 and req[21] is not None else False,
                 'is_draft': bool(req[22]) if len(req) > 22 and req[22] is not None else False,
-                'labo_observations': req[23] if len(req) > 23 else None
+                'labo_observations': req[23] if len(req) > 23 else None,
+                'substitute_teacher_id': req[24] if len(req) > 24 else None,
+                'substitute_name': req[25] if len(req) > 25 else None,
+                'substitute_short_name': req[26] if len(req) > 26 else None
             }
             # Debug log
             try:
@@ -179,6 +208,10 @@ def api_calendar_events():
     
     # Get all requests with optional teacher filter
     requests = get_material_requests(teacher_id=teacher_id)
+    try:
+        viewed_teacher_id = int(teacher_id) if teacher_id not in (None, '') else None
+    except (TypeError, ValueError):
+        viewed_teacher_id = None
 
     # Compatibilité PostgreSQL/SQLite : transformer en dict si besoin
     def to_dict(req):
@@ -210,7 +243,10 @@ def api_calendar_events():
                 'teacher_name': req[19] if len(req) > 19 else '',
                 'custom_duration': req[20] if len(req) > 20 else None,
                 'is_lab_test': bool(req[21]) if len(req) > 21 and req[21] is not None else False,
-                'is_draft': bool(req[22]) if len(req) > 22 and req[22] is not None else False
+                'is_draft': bool(req[22]) if len(req) > 22 and req[22] is not None else False,
+                'substitute_teacher_id': req[24] if len(req) > 24 else None,
+                'substitute_name': req[25] if len(req) > 25 else None,
+                'substitute_short_name': req[26] if len(req) > 26 else None
             }
 
     requests = [to_dict(req) for req in requests]
@@ -267,12 +303,23 @@ def api_calendar_events():
             bg_color = '#fd7e14'  # Orange for lab test (no room assigned)
         elif req['selected_materials'] == 'Absent':
             bg_color = '#dc3545'  # Red for absent
+        elif req.get('substitute_teacher_id'):
+            bg_color = REPLACEMENT_COLOR  # Cours remplacé : même couleur pour le titulaire et le remplaçant
         elif req['selected_materials'] == 'Pas besoin de matériel':
             bg_color = '#6f42c1'  # Purple for no material
         elif req['prepared']:
             bg_color = '#28a745'  # Green for prepared
         elif req['modified']:
             bg_color = '#ffc107'  # Yellow for modified
+
+        # Libellé du remplacement, vu depuis l'enseignant dont on affiche le calendrier
+        replacement_label = ''
+        substitute_id = req.get('substitute_teacher_id')
+        if substitute_id:
+            if viewed_teacher_id is not None and int(substitute_id) == viewed_teacher_id:
+                replacement_label = f"Remplace {req['teacher_name']}"
+            else:
+                replacement_label = f"Remplacé par {req.get('substitute_name') or ''}".strip()
 
         events.append({
             'id': req['id'],
@@ -295,7 +342,11 @@ def api_calendar_events():
             'room_type': req.get('room_type'),
             'room': salle,
             'prepared': req.get('prepared'),
-            'modified': req.get('modified')
+            'modified': req.get('modified'),
+            'substitute_teacher_id': substitute_id,
+            'substitute_name': req.get('substitute_name'),
+            'is_replacement': bool(substitute_id),
+            'replacement_label': replacement_label
         })
 
     return jsonify(events)
@@ -346,12 +397,19 @@ def api_add_request():
                 data['notes'] = f"{replacement_note} | {existing_notes}" if existing_notes else replacement_note
 
             data['teacher_id'] = target_teacher_id
+            if replacement_mode:
+                # Le cours est celui de l'enseignant absent (titulaire), mais c'est la personne qui
+                # saisit qui le fera : elle en devient le remplaçant.
+                data['substitute_teacher_id'] = own_teacher_id
         
         # Validation des champs principaux
         required_fields = ['teacher_id', 'class_name', 'material_description']
         for field in required_fields:
             if not data.get(field):
                 return jsonify({'error': f'Le champ {field} est requis'}), 400
+        substitute_teacher_id, substitute_error = _parse_substitute(data, data['teacher_id'])
+        if substitute_error:
+            return jsonify({'error': substitute_error}), 400
         if not data.get('days_horaires') or not isinstance(data['days_horaires'], list) or len(data['days_horaires']) == 0:
             return jsonify({'error': 'Veuillez ajouter au moins un jour avec des horaires.'}), 400
 
@@ -406,7 +464,8 @@ def api_add_request():
                     request_name=data.get('request_name', ''),
                     image_url=data.get('image_url', ''),
                     custom_duration=data.get('custom_duration'),
-                    is_lab_test=bool(data.get('is_lab_test', False))
+                    is_lab_test=bool(data.get('is_lab_test', False)),
+                    substitute_teacher_id=substitute_teacher_id
                 )
                 request_ids.append(request_id)
 
@@ -442,7 +501,7 @@ def export_csv():
     writer.writerow([
         'ID', 'Enseignant', 'Date demande', 'Horaire', 'Niveau',
         'Matériel sélectionné', 'Ordinateurs', 'Description matériel',
-        'Nombre de groupes', 'Type de salle', 'Notes', 'Date création'
+        'Nombre de groupes', 'Type de salle', 'Notes', 'Date création', 'Remplaçant'
     ])
     
     # Write data
@@ -474,7 +533,8 @@ def export_csv():
                 'exam': req[17] if len(req) > 17 else False,
                 'created_at': req[18] if len(req) > 18 else None,
                 'teacher_name': req[19] if len(req) > 19 else '',
-                'custom_duration': req[20] if len(req) > 20 else None
+                'custom_duration': req[20] if len(req) > 20 else None,
+                'substitute_name': req[25] if len(req) > 25 else None
             }
         writer.writerow([
             r['id'],
@@ -488,7 +548,8 @@ def export_csv():
             r['quantity'],
             r['room_type'] if r['room_type'] else 'Mixte',
             r['notes'] if r['notes'] else '',
-            r['created_at']
+            r['created_at'],
+            r.get('substitute_name') or ''
         ])
     
     # Create response
@@ -528,7 +589,7 @@ def api_get_request_by_id(request_id):
     if not request_data:
         return jsonify({'error': 'Demande non trouvée'}), 404
 
-    if not _is_owner_or_admin(request_data.get('teacher_id')):
+    if not _is_owner_or_admin(request_data.get('teacher_id'), request_data.get('substitute_teacher_id')):
         return jsonify({'error': 'Non autorisé'}), 403
 
     # Compatibilité PostgreSQL/SQLite : transformer en dict si besoin
@@ -579,19 +640,45 @@ def api_update_request(request_id):
         current_request = get_material_request_by_id(request_id)
         if not current_request:
             return jsonify({'error': 'Demande non trouvée'}), 404
-        if not _is_owner_or_admin(current_request.get('teacher_id')):
+        if not _is_owner_or_admin(current_request.get('teacher_id'), current_request.get('substitute_teacher_id')):
             return jsonify({'error': 'Non autorisé'}), 403
 
         if current_user and current_user.get('role') == 'teacher':
             if not current_user.get('teacher_id'):
                 return jsonify({'error': 'Compte enseignant non associé à un profil'}), 403
-            data['teacher_id'] = current_user.get('teacher_id')
+            own_teacher_id = int(current_user.get('teacher_id'))
+            is_substitute_only = (
+                current_request.get('substitute_teacher_id') is not None
+                and own_teacher_id == int(current_request['substitute_teacher_id'])
+                and own_teacher_id != int(current_request['teacher_id'])
+            )
+            # Un remplaçant modifie le cours sans en devenir le titulaire : la demande, ses effectifs
+            # et ses TPs restent ceux de l'enseignant d'origine.
+            data['teacher_id'] = current_request['teacher_id'] if is_substitute_only else own_teacher_id
+
+        # Changer uniquement de remplaçant ne modifie pas le matériel demandé : la demande reste préparée
+        # et le délai de dépôt ne s'applique pas (une absence est souvent connue au dernier moment).
+        if data.get('substitute_only') and 'substitute_teacher_id' in data:
+            substitute_id, substitute_error = _parse_substitute(data, current_request['teacher_id'])
+            if substitute_error:
+                return jsonify({'error': substitute_error}), 400
+            set_request_substitute([request_id], substitute_id)
+            return jsonify({'message': 'Remplaçant mis à jour avec succès'})
 
         # Validation des champs principaux
         required_fields = ['teacher_id', 'class_name', 'material_description']
         for field in required_fields:
             if not data.get(field):
                 return jsonify({'error': f'Le champ {field} est requis'}), 400
+
+        # Le remplaçant n'est modifié que si la requête le mentionne (les modifications groupées
+        # sur les demandes liées n'envoient que les champs changés)
+        change_substitute = 'substitute_teacher_id' in data
+        new_substitute_id = None
+        if change_substitute:
+            new_substitute_id, substitute_error = _parse_substitute(data, data['teacher_id'])
+            if substitute_error:
+                return jsonify({'error': substitute_error}), 400
 
         # Un TP ne peut jamais être programmé un jour non-ouvré, y compris pour admin/labo
         if data.get('request_date'):
@@ -657,6 +744,8 @@ def api_update_request(request_id):
         )
         
         if success:
+            if change_substitute:
+                set_request_substitute([request_id], new_substitute_id)
             _enregistrer_template_tp(data, data.get('group_count', 1))
 
             # Les observations labo et la salle (chimie/physique/mixte) sont communes à
@@ -699,7 +788,7 @@ def api_delete_request(request_id):
         current_request = get_material_request_by_id(request_id)
         if not current_request:
             return jsonify({'error': 'Demande non trouvée'}), 404
-        if not _is_owner_or_admin(current_request.get('teacher_id')):
+        if not _is_owner_or_admin(current_request.get('teacher_id'), current_request.get('substitute_teacher_id')):
             return jsonify({'error': 'Non autorisé'}), 403
 
         success = delete_material_request(request_id)
@@ -718,7 +807,7 @@ def api_confirm_draft_request(request_id):
         current_request = get_material_request_by_id(request_id)
         if not current_request:
             return jsonify({'error': 'Demande non trouvée'}), 404
-        if not _is_owner_or_admin(current_request.get('teacher_id')):
+        if not _is_owner_or_admin(current_request.get('teacher_id'), current_request.get('substitute_teacher_id')):
             return jsonify({'error': 'Non autorisé'}), 403
         success = confirm_draft_request(request_id)
         if success:

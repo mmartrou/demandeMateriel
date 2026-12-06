@@ -80,6 +80,7 @@
                     <div class="haut">
                         {# nom plus petit quand il est long, pour qu'il tienne dans la colonne (version techniciens) #}
                         <span class="prof{{ ' tres-long' if c.details and c.enseignant|length >= 13 else (' long' if c.details and c.enseignant|length >= 10 else '') }}">{{ c.enseignant }}</span>
+                        {% if c.remplacant %}<span class="remplacant">({{ c.remplacant }})</span>{% endif %}
                         <span class="niveau">{{ c.niveau }}</span>
                     </div>
                     {% if c.details %}

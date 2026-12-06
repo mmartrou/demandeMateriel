@@ -170,6 +170,11 @@ function loadRequests() {
                 const safeMaterialProf = escapeHtml(request.material_prof || '');
                 const safeNotes = escapeHtml(request.notes || '');
                 const safeTeacherName = escapeHtml(request.teacher_name || '');
+                let replacementLine = '';
+                if (request.substitute_teacher_id != null) {
+                    const iAmSubstitute = myTeacherId && parseInt(request.substitute_teacher_id) === parseInt(myTeacherId);
+                    replacementLine = `<div class="small text-success">🔁 ${iAmSubstitute ? 'Vous remplacez ce cours' : 'Remplacé par ' + escapeHtml(request.substitute_name || '')}</div>`;
+                }
                 
                 // Améliorer l'affichage avec les modifications si elles existent
                 const displayRequestName = enhanceRequestDisplay(request, 'request_name', 
@@ -233,7 +238,7 @@ function loadRequests() {
                 
                 row.innerHTML = `
                     <td>${request.id}</td>
-                    <td><div class="fw-bold">${safeTeacherName || '<em class="text-muted">Nom manquant</em>'}</div></td>
+                    <td><div class="fw-bold">${safeTeacherName || '<em class="text-muted">Nom manquant</em>'}</div>${replacementLine}</td>
                     <td>${displayRequestName}</td>
                     <td class="text-center">${(request.labo_observations || '').trim() ? '<span title="Observation labo">✅</span>' : ''}</td>
                     <td>${formatDate(request.request_date)}${otherSchedules}</td>

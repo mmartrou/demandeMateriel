@@ -37,6 +37,8 @@ def to_dict_request(req):
             'custom_duration': req[20] if len(req) > 20 else None,
             'labo_observations': req[21] if len(req) > 21 else '',
             'room_type_manual': bool(req[22]) if len(req) > 22 and req[22] is not None else False,
+            'substitute_name': req[23] if len(req) > 23 else None,
+            'substitute_short_name': req[24] if len(req) > 24 else None,
         }
 
 
@@ -184,6 +186,9 @@ def build_course_data_entry(request_id):
         'subject': matiere,
         'level': req.get('class_name', ''),
         'teacher': req.get('teacher_name', 'Unknown'),
+        # Remplaçant : il fait cours à la place du titulaire (affiché en dessous du nom du titulaire)
+        'substitute': req.get('substitute_name') or '',
+        'substitute_short_name': req.get('substitute_short_name') or '',
         'time': req.get('horaire', '9h00') or '9h00',
         'duration': req.get('custom_duration') or duree_par_niveau(req.get('class_name', ''), levels_duration_map),
         'students': eleves_par_niveau(req.get('class_name', ''), req.get('teacher_name', 'Unknown')),

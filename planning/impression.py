@@ -43,8 +43,13 @@ def rafraichir_cours(courses):
     level_short = {l['name']: l['short_name'] for l in database.get_all_levels()}
     effectifs = {s['teacher_name']: s['student_count'] for s in database.get_all_student_numbers()
                  if s.get('level') == '2nde'}
-    labo = database.get_labo_observations_map([c['request_id'] for c in courses if c.get('request_id')])
+    ids = [c['request_id'] for c in courses if c.get('request_id')]
+    labo = database.get_labo_observations_map(ids)
+    remplacants = database.get_substitutes_map(ids)
     for c in courses:
+        r = remplacants.get(c.get('request_id'), {})
+        c['substitute'] = r.get('name', '')
+        c['substitute_short_name'] = r.get('short_name', '')
         c['teacher_short_name'] = teacher_short.get(c.get('teacher', ''), c.get('teacher_short_name', ''))
         c['level_short_name'] = level_short.get(c.get('level', ''), c.get('level_short_name', ''))
         if c.get('request_id'):
@@ -118,10 +123,12 @@ def _vue_cours(course, mode, lignes):
         'lignes': lignes,
         'enseignant': enseignant,
         'niveau': niveau,
+        'remplacant': course.get('substitute') or '',
         'details': mode == 'technicien',
     }
     if mode == 'technicien':
         vue['enseignant'] = course.get('teacher_short_name') or enseignant
+        vue['remplacant'] = course.get('substitute_short_name') or course.get('substitute') or ''
         vue['niveau'] = course.get('level_short_name') or niveau
         vue['observations'] = (course.get('labo_observations') or '').strip()
         vue['effectif'] = course.get('students') if niveau == '2nd Classe' and course.get('students') else None

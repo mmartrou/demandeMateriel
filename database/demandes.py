@@ -17,7 +17,7 @@ def rien_a_preparer(selected_materials, computers_needed, notes):
 def add_material_request(teacher_id, request_date, class_name, material_description,
                         horaire=None, quantity=1, selected_materials='', computers_needed=0,
                         notes='', exam=False, group_count=1, material_prof='', request_name='', image_url='', custom_duration=None,
-                        is_lab_test=False, is_draft=False):
+                        is_lab_test=False, is_draft=False, substitute_teacher_id=None):
     """Add a new material request"""
     prepared = rien_a_preparer(selected_materials, computers_needed, notes)
     conn, db_type = get_db_connection()
@@ -30,14 +30,14 @@ def add_material_request(teacher_id, request_date, class_name, material_descript
     except Exception:
         group_count = 1
 
-    placeholders = ', '.join(['%s' if db_type == 'postgresql' else '?'] * 18)
+    placeholders = ', '.join(['%s' if db_type == 'postgresql' else '?'] * 19)
     cursor.execute(f'''
         INSERT INTO material_requests
         (teacher_id, request_date, horaire, class_name, material_description, quantity,
-         selected_materials, computers_needed, notes, exam, group_count, material_prof, request_name, image_url, custom_duration, is_lab_test, is_draft, prepared)
+         selected_materials, computers_needed, notes, exam, group_count, material_prof, request_name, image_url, custom_duration, is_lab_test, is_draft, prepared, substitute_teacher_id)
         VALUES ({placeholders})
     ''', (teacher_id, request_date, horaire, class_name, material_description, quantity,
-          selected_materials, computers_needed, notes, exam, group_count, material_prof, request_name, image_url, custom_duration, bool(is_lab_test), bool(is_draft), bool(prepared)))
+          selected_materials, computers_needed, notes, exam, group_count, material_prof, request_name, image_url, custom_duration, bool(is_lab_test), bool(is_draft), bool(prepared), substitute_teacher_id))
     conn.commit()
     request_id = cursor.lastrowid
     conn.close()
@@ -56,9 +56,11 @@ def get_material_requests(start_date=None, end_date=None, teacher_id=None):
                mr.notes, mr.prepared, mr.modified, mr.group_count, mr.material_prof,
                mr.request_name, mr.room_type, mr.image_url, mr.exam, mr.created_at,
                t.name as teacher_name, mr.custom_duration, mr.is_lab_test, mr.is_draft,
-               mr.labo_observations
+               mr.labo_observations, mr.substitute_teacher_id,
+               st.name as substitute_name, st.short_name as substitute_short_name
         FROM material_requests mr
         JOIN teachers t ON mr.teacher_id = t.id
+        LEFT JOIN teachers st ON mr.substitute_teacher_id = st.id
         WHERE 1=1
     '''
     params = []
@@ -72,8 +74,9 @@ def get_material_requests(start_date=None, end_date=None, teacher_id=None):
         params.append(end_date)
     
     if teacher_id:
-        query += f' AND mr.teacher_id = {placeholder}'
-        params.append(teacher_id)
+        # Un enseignant voit ses cours et ceux qu'il remplace
+        query += f' AND (mr.teacher_id = {placeholder} OR mr.substitute_teacher_id = {placeholder})'
+        params.extend([teacher_id, teacher_id])
     
     query += ' ORDER BY mr.request_date, mr.created_at'
     
@@ -95,9 +98,11 @@ def get_material_request_by_id(request_id):
                mr.notes, mr.prepared, mr.modified, mr.group_count, mr.material_prof,
                mr.request_name, mr.room_type, mr.image_url, mr.exam, mr.created_at,
                t.name as teacher_name, mr.custom_duration, mr.is_lab_test, mr.is_draft,
-               mr.labo_observations, mr.room_type_manual
+               mr.labo_observations, mr.room_type_manual, mr.substitute_teacher_id,
+               st.name as substitute_name, st.short_name as substitute_short_name
         FROM material_requests mr
         JOIN teachers t ON mr.teacher_id = t.id
+        LEFT JOIN teachers st ON mr.substitute_teacher_id = st.id
         WHERE mr.id = {placeholder}
     ''', (request_id,))
     request = cursor.fetchone()
@@ -138,7 +143,10 @@ def get_material_request_by_id(request_id):
             'is_lab_test': bool(request[21]) if len(request) > 21 and request[21] is not None else False,
             'is_draft': bool(request[22]) if len(request) > 22 and request[22] is not None else False,
             'labo_observations': request[23] if len(request) > 23 else None,
-            'room_type_manual': bool(request[24]) if len(request) > 24 and request[24] is not None else False
+            'room_type_manual': bool(request[24]) if len(request) > 24 and request[24] is not None else False,
+            'substitute_teacher_id': request[25] if len(request) > 25 else None,
+            'substitute_name': request[26] if len(request) > 26 else None,
+            'substitute_short_name': request[27] if len(request) > 27 else None
         }
 
 
@@ -203,6 +211,25 @@ def update_material_request(request_id, teacher_id, request_date, class_name, ma
     conn.commit()
     conn.close()
     return cursor.rowcount > 0
+
+
+def set_request_substitute(request_ids, substitute_teacher_id):
+    """Définit (ou retire, avec None) l'enseignant remplaçant de plusieurs demandes à la fois.
+
+    Ne touche ni au contenu ni au statut préparé : le matériel demandé ne change pas."""
+    request_ids = [int(i) for i in request_ids]
+    if not request_ids:
+        return 0
+    conn, db_type = get_db_connection()
+    cursor = conn.cursor()
+    placeholder = '%s' if db_type == 'postgresql' else '?'
+    in_list = ','.join([placeholder] * len(request_ids))
+    cursor.execute(f'UPDATE material_requests SET substitute_teacher_id={placeholder} WHERE id IN ({in_list})',
+                   [substitute_teacher_id] + request_ids)
+    conn.commit()
+    updated = cursor.rowcount
+    conn.close()
+    return updated
 
 
 def toggle_prepared_status(request_id, value=None):

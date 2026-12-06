@@ -98,6 +98,11 @@ def generer_planning_excel(date, end_date=None, return_data_only=False, custom_r
                 "request_id": req.get('id'),
                 "prepared": bool(req.get('prepared', False)),
                 "enseignant": req.get('teacher_name', 'Unknown'),
+                # Qui est physiquement dans la salle : le remplaçant s'il y en a un. Sert à regrouper
+                # les cours d'une même personne dans la même salle ; l'affichage garde le titulaire.
+                "enseignant_present": req.get('substitute_name') or req.get('teacher_name', 'Unknown'),
+                "substitute": req.get('substitute_name') or '',
+                "substitute_short_name": req.get('substitute_short_name') or '',
                 "horaire": req.get('horaire', '9h00') or '9h00',
                 "niveau": req.get('class_name', ''),
                 "matiere": matiere,
@@ -221,12 +226,12 @@ def generer_planning_excel(date, end_date=None, return_data_only=False, custom_r
                             model.Add(x[(i,s)] + x[(j,s)] <= 1)
 
         # Get list of teachers
-        enseignants = list(set(c["enseignant"] for c in cours))
+        enseignants = list(set(c.get("enseignant_present") or c["enseignant"] for c in cours))
         
         # Preference for same teacher to use same room
         objectif_pref = []
         for enseignant in enseignants:
-            cours_ens = [i for i, c in enumerate(cours) if c["enseignant"] == enseignant]
+            cours_ens = [i for i, c in enumerate(cours) if (c.get("enseignant_present") or c["enseignant"]) == enseignant]
             for idx1 in range(len(cours_ens)):
                 for idx2 in range(idx1 + 1, len(cours_ens)):
                     i, j = cours_ens[idx1], cours_ens[idx2]
@@ -307,6 +312,8 @@ def generer_planning_excel(date, end_date=None, return_data_only=False, custom_r
                         'subject': course['matiere'],
                         'level': course['niveau'],
                         'teacher': course['enseignant'],
+                        'substitute': course.get('substitute', ''),
+                        'substitute_short_name': course.get('substitute_short_name', ''),
                         'date': date_str,  # Utiliser date_str de la fonction
                         'time': course['horaire'],
                         'duration': course['duree'],

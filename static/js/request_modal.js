@@ -263,7 +263,10 @@ function respectsDepositDeadline(requestDateRaw) {
 function getEditBlockReason(request) {
     if (['admin', 'labo'].includes(window.APP_CONFIG.userMode)) return null;
     if (isTeacherMode && myTeacherId) {
-        if (parseInt(request.teacher_id) !== parseInt(myTeacherId)) return 'not_owner';
+        // Le remplaçant d'un cours a les mêmes droits que le titulaire
+        const isOwner = parseInt(request.teacher_id) === parseInt(myTeacherId);
+        const isSubstitute = request.substitute_teacher_id != null && parseInt(request.substitute_teacher_id) === parseInt(myTeacherId);
+        if (!isOwner && !isSubstitute) return 'not_owner';
     }
     if (!request.request_date) return null;
     return respectsDepositDeadline(request.request_date) ? null : 'deadline';
@@ -336,6 +339,42 @@ function showRequestInReadOnlyMode(request) {
     (bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el)).show();
 }
 
+// --- Remplaçant ---
+let substituteCandidatesPromise = null;
+function getSubstituteCandidates() {
+    if (!substituteCandidatesPromise) {
+        substituteCandidatesPromise = fetch('/api/substitute-candidates')
+            .then(r => r.ok ? r.json() : [])
+            .catch(() => []);
+    }
+    return substituteCandidatesPromise;
+}
+
+// Remplit la liste « Remplacé par » (tous les enseignants sauf le titulaire du cours) et sélectionne le remplaçant actuel.
+// Le remplaçant actuel est toujours présent dans la liste, même si le chargement des enseignants échoue :
+// sinon l'enregistrement le retirerait sans que l'utilisateur l'ait demandé.
+function fillSubstituteSelect(titularId, selectedId, selectedName) {
+    const sel = document.getElementById('editSubstitute');
+    if (!sel) return Promise.resolve();
+    const selected = selectedId != null ? String(selectedId) : '';
+    const render = (list) => {
+        const teachers = list.filter(t => String(t.id) !== String(titularId));
+        if (selected && !teachers.some(t => String(t.id) === selected)) {
+            teachers.push({ id: selected, name: selectedName || ('Enseignant ' + selected) });
+        }
+        sel.innerHTML = '<option value="">— Pas de remplaçant —</option>' +
+            teachers.map(t => `<option value="${escapeHtml(String(t.id))}">${escapeHtml(t.name)}</option>`).join('');
+        sel.value = selected;
+    };
+    render([]);   // sélection immédiate, avant l'arrivée de la liste complète
+    return getSubstituteCandidates().then(render);
+}
+
+function getSubstituteValue() {
+    const v = document.getElementById('editSubstitute')?.value;
+    return v ? parseInt(v, 10) : null;
+}
+
 // --- Form population ---
 function populateEditForm(request) {
     const isAbsent     = request.selected_materials === 'Absent'                  && request.material_description === 'Enseignant absent';
@@ -346,7 +385,17 @@ function populateEditForm(request) {
     const chk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
 
     set('editRequestId', request.id);
+    // Un remplaçant ne voit que lui-même dans la liste des enseignants : on ajoute le titulaire du cours
+    const teacherSelect = document.getElementById('editTeacher');
+    if (teacherSelect && request.teacher_id != null
+        && !Array.from(teacherSelect.options).some(o => String(o.value) === String(request.teacher_id))) {
+        const opt = document.createElement('option');
+        opt.value = request.teacher_id;
+        opt.textContent = request.teacher_name || ('Enseignant ' + request.teacher_id);
+        teacherSelect.appendChild(opt);
+    }
     set('editTeacher', request.teacher_id);
+    fillSubstituteSelect(request.teacher_id, request.substitute_teacher_id, request.substitute_name);
     set('editRequestName', request.request_name || '');
     set('editDate', formatDateToYMD(request.request_date));
     set('editHoraire', request.horaire || '');
@@ -559,7 +608,8 @@ function editRequest(requestOrId) {
                 is_lab_test: !!request.is_lab_test,
                 image_url: request.image_url || '',
                 room_type: request.room_type || 'Mixte',
-                labo_observations: request.labo_observations || ''
+                labo_observations: request.labo_observations || '',
+                substitute_teacher_id: request.substitute_teacher_id ?? null
             };
 
             const modalEl = document.getElementById('editRequestModal');
@@ -681,6 +731,15 @@ function calculateRequestChanges(requestId, newData) {
         changes.computers_needed = { original: originalRequestData.computers_needed, new: newData.computers_needed,
             diff: `${originalRequestData.computers_needed} → ${newData.computers_needed}` };
     }
+    if ((originalRequestData.substitute_teacher_id ?? null) !== (newData.substitute_teacher_id ?? null)) {
+        const nameOf = (id) => {
+            if (id == null) return 'aucun';
+            const opt = Array.from(document.querySelectorAll('#editSubstitute option')).find(o => String(o.value) === String(id));
+            return opt ? opt.textContent : String(id);
+        };
+        changes.substitute_teacher_id = { original: originalRequestData.substitute_teacher_id ?? null, new: newData.substitute_teacher_id ?? null,
+            diff: `Remplaçant : ${nameOf(originalRequestData.substitute_teacher_id)} → ${nameOf(newData.substitute_teacher_id)}` };
+    }
     if ((originalRequestData.custom_duration ?? null) !== (newData.custom_duration ?? null)) {
         changes.custom_duration = { original: originalRequestData.custom_duration, new: newData.custom_duration,
             diff: `${originalRequestData.custom_duration ?? '—'} → ${newData.custom_duration ?? '—'}` };
@@ -726,7 +785,8 @@ function saveRequestChanges(options = {}) {
         is_lab_test:        document.getElementById('editLabTest').checked,
         image_url:          document.getElementById('editImageUrl')?.value || '',
         room_type:          document.getElementById('editRoomType')?.value || 'Mixte',
-        labo_observations:  document.getElementById('editLaboObservations')?.value || ''
+        labo_observations:  document.getElementById('editLaboObservations')?.value || '',
+        substitute_teacher_id: getSubstituteValue()
     };
 
     const formData = {
@@ -743,7 +803,8 @@ function saveRequestChanges(options = {}) {
         is_lab_test:      currentData.is_lab_test,
         image_url:        currentData.image_url,
         room_type:        currentData.room_type,
-        labo_observations: currentData.labo_observations
+        labo_observations: currentData.labo_observations,
+        substitute_teacher_id: currentData.substitute_teacher_id
     };
 
     if (isAbsent) {
@@ -788,6 +849,9 @@ function saveRequestChanges(options = {}) {
     // ne réinitialise pas le statut "préparée" (voir saveRequestDirect / api_update_request).
     const changedFieldNames = Object.keys(changes);
     formData.labo_observations_only = changedFieldNames.length === 1 && changedFieldNames[0] === 'labo_observations';
+    // Idem pour le remplaçant : changer seulement de remplaçant ne modifie pas le matériel demandé, donc la
+    // demande reste préparée (et la modification reste possible après le délai de dépôt).
+    formData.substitute_only = changedFieldNames.length === 1 && changedFieldNames[0] === 'substitute_teacher_id';
 
     let savePromise;
     let relatedCount = 1;
@@ -828,7 +892,8 @@ function saveRequestChanges(options = {}) {
                     computers_needed: r.computers_needed || 0, notes: r.notes || '',
                     group_count: r.group_count ?? 1, material_prof: r.material_prof || '',
                     request_name: r.request_name || '', is_lab_test: !!r.is_lab_test,
-                    labo_observations_only: formData.labo_observations_only
+                    labo_observations_only: formData.labo_observations_only,
+                    substitute_only: formData.substitute_only
                 }, changedFields))));
             }
         } else {

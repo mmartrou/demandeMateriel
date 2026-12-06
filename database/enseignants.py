@@ -33,6 +33,8 @@ def delete_teacher(teacher_id):
     cursor.execute(f'SELECT COUNT(*) FROM material_requests WHERE teacher_id = {placeholder}', (teacher_id,))
     row = cursor.fetchone()
     request_count = row[0] if row else 0
+    # Les cours qu'il remplaçait restent à leur titulaire
+    cursor.execute(f'UPDATE material_requests SET substitute_teacher_id = NULL WHERE substitute_teacher_id = {placeholder}', (teacher_id,))
     cursor.execute(f'DELETE FROM teachers WHERE id = {placeholder}', (teacher_id,))
     conn.commit()
     conn.close()

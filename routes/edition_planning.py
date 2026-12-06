@@ -13,6 +13,7 @@ from database import (
     get_db_connection,
     get_planning_version,
     get_standard_occupation,
+    get_substitutes_map,
     move_course,
     set_planning_observations,
     set_standard_occupation,
@@ -357,7 +358,13 @@ def get_planning():
                         labo_map[rid] = labo_obs or ''
                     conn2.close()
 
+                substitutes_map = get_substitutes_map(req_ids)
+
                 for c in courses:
+                    # Remplaçant à jour (il peut avoir été ajouté ou retiré après l'enregistrement du planning)
+                    sub = substitutes_map.get(c.get('request_id'), {})
+                    c['substitute'] = sub.get('name', '')
+                    c['substitute_short_name'] = sub.get('short_name', '')
                     c.setdefault('teacher_short_name', teacher_short_map.get(c.get('teacher', ''), ''))
                     c.setdefault('level_short_name', level_short_map.get(c.get('level', ''), ''))
                     c['teacher_short_name'] = teacher_short_map.get(c.get('teacher', ''), '')

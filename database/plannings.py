@@ -21,9 +21,11 @@ def get_planning_data(date_str):
                mr.material_description, mr.quantity, mr.selected_materials, mr.computers_needed,
                mr.notes, mr.prepared, mr.modified, mr.group_count, mr.material_prof,
                mr.request_name, mr.room_type, mr.image_url, mr.exam, mr.created_at,
-               t.name as teacher_name, mr.custom_duration, mr.labo_observations, mr.room_type_manual
+               t.name as teacher_name, mr.custom_duration, mr.labo_observations, mr.room_type_manual,
+               st.name as substitute_name, st.short_name as substitute_short_name
         FROM material_requests mr
         JOIN teachers t ON mr.teacher_id = t.id
+        LEFT JOIN teachers st ON mr.substitute_teacher_id = st.id
         WHERE mr.request_date = {placeholder}
         AND mr.selected_materials != 'Absent'
         AND (mr.is_lab_test = {false_val} OR mr.is_lab_test IS NULL)
@@ -246,6 +248,28 @@ def get_labo_observations_map(request_ids):
         rid = r['id'] if isinstance(r, dict) else r[0]
         labo_obs = r['labo_observations'] if isinstance(r, dict) else r[1]
         result[rid] = labo_obs or ''
+    conn.close()
+    return result
+
+
+def get_substitutes_map(request_ids):
+    """Retourne {request_id: {'name', 'short_name'}} pour les demandes de la liste qui ont un remplaçant."""
+    if not request_ids:
+        return {}
+    conn, db_type = get_db_connection()
+    cursor = conn.cursor()
+    placeholder = '%s' if db_type == 'postgresql' else '?'
+    in_list = ','.join([placeholder] * len(request_ids))
+    cursor.execute(f'''
+        SELECT mr.id, st.name, st.short_name
+        FROM material_requests mr
+        JOIN teachers st ON mr.substitute_teacher_id = st.id
+        WHERE mr.id IN ({in_list})
+    ''', list(request_ids))
+    result = {}
+    for r in cursor.fetchall():
+        rid, name, short = (r['id'], r['name'], r['short_name']) if isinstance(r, dict) else (r[0], r[1], r[2])
+        result[rid] = {'name': name or '', 'short_name': short or ''}
     conn.close()
     return result
 

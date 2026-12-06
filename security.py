@@ -89,14 +89,26 @@ def _is_authenticated():
     return _get_current_user() is not None
 
 
-def _is_owner_or_admin(request_teacher_id):
+def _is_owner_or_admin(request_teacher_id, substitute_teacher_id=None):
+    """Vrai pour admin/labo, pour le titulaire de la demande et pour son remplaçant éventuel
+    (le remplaçant a les mêmes droits que le titulaire sur ce cours)."""
     user = _get_current_user()
     if not user:
         return False
     if _is_privileged_user(user):
         return True
     try:
-        return int(user.get('teacher_id')) == int(request_teacher_id)
+        mine = int(user.get('teacher_id'))
+    except Exception:
+        return False
+    if substitute_teacher_id not in (None, ''):
+        try:
+            if mine == int(substitute_teacher_id):
+                return True
+        except (TypeError, ValueError):
+            pass
+    try:
+        return mine == int(request_teacher_id)
     except Exception:
         return False
 

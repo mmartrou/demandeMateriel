@@ -191,6 +191,15 @@
     text-overflow: ellipsis;
 }
 
+.pronote-event .ev-replacement {
+    font-size: 0.9em;
+    font-weight: 600;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .pronote-event .ev-name {
     font-style: italic;
     opacity: 0.95;

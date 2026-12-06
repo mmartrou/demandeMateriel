@@ -504,7 +504,8 @@ function eventLabel(ev) {
     const labTest = ev.is_lab_test ? ' (Test au labo, pas de salle)' : '';
     const draft = ev.is_draft ? ' (Cours régulier, à vérifier)' : '';
     const room = ev.room ? ` - salle ${ev.room}` : '';
-    return `${ev.horaire ? ev.horaire + ' - ' : ''}${ev.teacher_name || ev.title.split(' - ')[0]} - ${ev.class_name || ev.title.split(' - ')[1] || ''}${tpName}${room}${labTest}${draft}. ${ev.description}`;
+    const replacement = ev.replacement_label ? ` (${ev.replacement_label})` : '';
+    return `${ev.horaire ? ev.horaire + ' - ' : ''}${ev.teacher_name || ev.title.split(' - ')[0]} - ${ev.class_name || ev.title.split(' - ')[1] || ''}${tpName}${replacement}${room}${labTest}${draft}. ${ev.description}`;
 }
 
 function buildEventHtml(ev, showTeacherName, styleObj) {
@@ -520,6 +521,7 @@ function buildEventHtml(ev, showTeacherName, styleObj) {
             <span class="ev-time">${ev.horaire || ''}${ev.is_lab_test ? ' 🧪' : ''}${ev.is_draft ? ' ⏳' : ''}</span>
             ${showTeacherName ? `<span class="ev-teacher">${teacherName}</span>` : ''}
             <span class="ev-class">${className}</span>
+            ${ev.replacement_label ? `<span class="ev-replacement">🔁 ${escapeHtml(ev.replacement_label)}</span>` : ''}
             ${ev.room ? `<span class="ev-room">${escapeHtml(ev.room)}</span>` : ''}
             ${ev.request_name ? `<span class="ev-name">${escapeHtml(ev.request_name)}</span>` : ''}
         </div>`;
@@ -531,7 +533,8 @@ function buildChipHtml(ev, showTeacherName) {
     const teacherName = ev.teacher_name || (ev.title || '').split(' - ')[0] || '';
     const namePart = ev.request_name ? ` — ${escapeHtml(ev.request_name)}` : '';
     const roomPart = ev.room ? ` (${escapeHtml(ev.room)})` : '';
-    const label = (showTeacherName ? `${teacherName} - ${className}` : className) + namePart + roomPart;
+    const replacementPart = ev.replacement_label ? ` 🔁 ${escapeHtml(ev.replacement_label)}` : '';
+    const label = (showTeacherName ? `${teacherName} - ${className}` : className) + namePart + replacementPart + roomPart;
     return `
         <span class="pronote-noh-chip" data-event-id="${ev.id}"
               style="background-color:${bgColor};"
