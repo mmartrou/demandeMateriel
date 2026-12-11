@@ -785,7 +785,12 @@ def api_update_request(request_id):
             if privileged:
                 request_name = (data.get('request_name') or '').strip()
                 if request_name and '(cours régulier)' not in request_name.lower():
-                    if data.get('labo_observations') is not None:
+                    # Reportées seulement si elles ont changé : la modale les renvoie à chaque
+                    # enregistrement, et une observation propre à une séance (« Pour cette demande
+                    # seulement ») ne doit pas être écrasée quand on modifie une autre séance.
+                    new_obs = data.get('labo_observations')
+                    obs_changed = new_obs is not None and (new_obs or '') != (current_request.get('labo_observations') or '')
+                    if obs_changed and not data.get('labo_observations_this_only'):
                         sync_field_to_related_requests(data['teacher_id'], request_name, 'labo_observations', data['labo_observations'], exclude_id=request_id)
                     if new_room_type is not None:
                         sync_field_to_related_requests(data['teacher_id'], request_name, 'room_type', new_room_type, exclude_id=request_id)

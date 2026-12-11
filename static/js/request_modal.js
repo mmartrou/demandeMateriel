@@ -474,6 +474,7 @@ function populateEditForm(request) {
     const roomTypeEl = document.getElementById('editRoomType');
     if (roomTypeEl) roomTypeEl.value = request.room_type || 'Mixte';
     set('editLaboObservations', request.labo_observations || '');
+    chk('editLaboObservationsOnly', false);   // par défaut : observations communes à toutes les séances du TP
 
     const prepBtn = document.getElementById('modalPreparedBtn');
     if (prepBtn) {
@@ -944,6 +945,9 @@ function saveRequestChanges(options = {}) {
     // ne réinitialise pas le statut "préparée" (voir saveRequestDirect / api_update_request).
     const changedFieldNames = Object.keys(changes);
     formData.labo_observations_only = changedFieldNames.length === 1 && changedFieldNames[0] === 'labo_observations';
+    // Les observations labo modifiées sont reportées sur toutes les séances du même TP (même enseignant,
+    // même nom), sauf si la case « Pour cette demande seulement » est cochée.
+    formData.labo_observations_this_only = !!document.getElementById('editLaboObservationsOnly')?.checked;
     // Idem pour le remplaçant : changer seulement de remplaçant ne modifie pas le matériel demandé, donc la
     // demande reste préparée (et la modification reste possible après le délai de dépôt).
     formData.substitute_only = changedFieldNames.length === 1 && changedFieldNames[0] === 'substitute_teacher_id';
@@ -988,6 +992,7 @@ function saveRequestChanges(options = {}) {
                     group_count: r.group_count ?? 1, material_prof: r.material_prof || '',
                     request_name: r.request_name || '', is_lab_test: !!r.is_lab_test,
                     labo_observations_only: formData.labo_observations_only,
+                    labo_observations_this_only: formData.labo_observations_this_only,
                     substitute_only: formData.substitute_only
                 }, changedFields))));
             }
